@@ -1,23 +1,39 @@
 name: Build Wi-Fi modules (Samsung source EZJ1)
 
 # ═══════════════════════════════════════════════════════════════════
-# build-samsung.yml · v4 · 06/12/2026 · PORTE 2 du plan Wifi Forge
-# Régénéré au Num 3 depuis le bilan (la v3 du fork fut mesurée VIDE,
-# 1 octet — rien n'effacé, rien d'inventé).
+# build-samsung.yml · v4.3 · 06/12/2026 · PORTE 2 du plan Wifi Forge
+# Changelog :
+#  v4.0 → v4.1 : URL clang reparée (prefixe "clang-" double) — faute
+#    du run 1 tracee [S2] ; verifiee contre googlesource : le
+#    toolchain = DOSSIER clang-r450784e, present sur
+#    refs/heads/android14-release (premiere branche essayee).
+#  v4.1 → v4.2 : E-A1 tar interieur de la base gere ; E-A2
+#    kernel_platform ambigu → candidats comptes+affiches, preference
+#    au candidat au frere msm-kernel (signature pineapple).
+#  v4.2 → v4.3 (audit deraisonnable maximum, 5 passes) :
+#    E-A3 restauration du swap 24G de la recette-modele (anti-OOM) ;
+#    E-A4 -d MODULE_COMPRESS (sinon .ko.gz silencieux → collecte
+#    faussement vide — piege du system_dlkm compresse) ;
+#    E-A5 -d DEBUG_INFO_BTF (module BTF inutile pour insmod, enleve
+#    la fragilite pahole/resolve_btfids).
+#    Runner ubuntu-22.04 GARDE : mesure en fonctionnement aujourd'hui
+#    (run 16:34), retrait complet seulement le 17/04/2027 (source :
+#    actions/runner-images issue #14254) — declare.
 #
 # Forge la pile mt76x2u (Alfa AWUS036ACM / MT7612U) contre la source
-# SAMSUNG EZIF-base + update EZJ1, avec la CONFIG RÉELLE de la brique.
+# SAMSUNG EZIF-base + update EZJ1, avec la CONFIG REELLE de la brique.
 # Doctrine : pile mt76 PAR-DESSUS cfg80211/mac80211 stock — les
-# cfg80211.ko et mac80211.ko forgés ne sont JAMAIS livrés.
+# cfg80211.ko et mac80211.ko forges ne sont JAMAIS livres.
 #
-# Une seule entrée : oss_url = URL directe du zip de base
-#   SM-S928B_17_Opensource.zip (~671 Mo)
-# L'enveloppe update EZJ1 vit déjà à la racine du dépôt
-#   (SM-S928B_17_Opensource_S928BXXS6EZJ1_....zip, ~388 Ko)
+# Une seule entree : oss_url = URL directe du zip de base
+#   SM-S928B_17_Opensource.zip (~671 Mo) — via Release GitHub
+#   "samsung-base" (le portail Samsung na pas dURL directe).
+# L'enveloppe update EZJ1 vit deja a la racine du depot
+#   (SM-S928B_17_Opensource_*.zip, ~388 Ko)
 #   ainsi que config-e3q.txt.gz (config de la brique, 46 608 o).
 #
 # Ordre officiel Samsung (notice EZJ1) : base EZIF d'abord,
-# update EZJ1 par-dessus. Contrôle 6.1.162 APRÈS update.
+# update EZJ1 par-dessus. Controle 6.1.162 APRES update.
 # ═══════════════════════════════════════════════════════════════════
 
 on:
@@ -32,7 +48,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 330
     env:
-      # Entrées via env uniquement [F-6] — jamais interpolées dans run:
+      # Entrees via env uniquement [F-6] — jamais interpolees dans run:
       OSS_URL: ${{ github.event.inputs.oss_url }}
       EXPECTED_RELEASE: "6.1.162-android14-11-34343818-abS928BXXS6EZJ1"
       CLANG_VER: "clang-r450784e"
@@ -52,6 +68,16 @@ jobs:
             lz4 cpio kmod git curl zip file dwarves unzip
           pahole --version
 
+      # ── E-A3 : swap 24G de la recette-modele (anti-OOM) ─────────
+      - name: Add swap
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 24G /mnt/swapfile
+          sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile
+          sudo swapon /mnt/swapfile
+          free -h
+
       # ── Clang AVANT tout make [F-2] ─────────────────────────────
       - name: Fetch Android Clang
         run: |
@@ -67,8 +93,9 @@ jobs:
             done
             return 1
           }
-          for BR in android12-release android13-release android14-release android15-release android16-release main master; do
-            URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/${BR}/clang-${CV}.tar.gz"
+          for BR in android14-release main master android13-release android15-release android12-release android16-release; do
+            # CORRECTIF v4.1 : ${CV} = le DOSSIER clang-r450784e du depot
+            URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/${BR}/${CV}.tar.gz"
             echo "Trying $BR ..."
             if fetch "$URL"; then
               tar -xzf c.tar.gz -C clang && got=1 && echo "OK from $BR" && break
@@ -97,7 +124,7 @@ jobs:
              || ! file base.zip | grep -qi zip \
              || [ "$(stat -c%s base.zip)" -lt 600000000 ]; then
             echo "::error::Lien base mort ou incomplet (attendu ~671 Mo)."
-            echo "::error::REPLI : pousser la base en Release du fork et relancer avec l'URL de la Release."
+            echo "::error::REPLI : verifier l'URL de la Release samsung-base du fork."
             ls -la base.zip 2>/dev/null || true
             exit 1
           fi
@@ -113,16 +140,42 @@ jobs:
           find oss -maxdepth 3 -type d | head -60
           df -h
 
+      # ── Localisation robuste [E-A1/E-A2, audit v4.2] ─────────────
       - name: Locate kernel_platform
         run: |
-          KP=$(find oss -type d -name kernel_platform | head -1)
+          # E-A1 : la base peut contenir un tar interieur (modele prouve
+          # par l'enveloppe EZJ1 : zip -> *_kernel.tar.gz -> arbre)
+          if [ -z "$(find oss -type d -name kernel_platform)" ]; then
+            INNER=$(find oss -type f -name "*kernel*.tar.gz" | head -1)
+            if [ -n "$INNER" ]; then
+              echo "::warning::kernel_platform absent — extraction du tar interieur : $INNER"
+              tar -xzf "$INNER" -C oss
+              find oss -type d -name .git -exec rm -rf {} + 2>/dev/null || true
+              echo "--- oss apres extraction interieure : 60 premiers dossiers ---"
+              find oss -maxdepth 3 -type d | head -60
+            else
+              echo "Aucun tar interieur *.tar.gz trouve."
+            fi
+          fi
+          # E-A2 : candidats comptes, affiches, selection sure
+          NCAND=$(find oss -type d -name kernel_platform | wc -l)
+          echo "candidats kernel_platform : $NCAND"
+          find oss -type d -name kernel_platform | sort
+          KP=""
+          if [ "$NCAND" -gt 1 ]; then
+            KP=$(find oss -type d -name kernel_platform | sort | while read -r k; do
+                   [ -d "$(dirname "$k")/msm-kernel" ] && echo "$k"
+                 done | head -1)
+          elif [ "$NCAND" -eq 1 ]; then
+            KP=$(find oss -type d -name kernel_platform | head -1)
+          fi
           if [ -z "$KP" ]; then
-            echo "::error::kernel_platform introuvable dans la base — relire les 60 dossiers affiches ci-dessus."
+            echo "::error::kernel_platform introuvable ou ambigu — relire la liste affichee ci-dessus."
             exit 1
           fi
+          echo "kernel_platform choisi : $KP"
           echo "KP_PARENT=$(dirname "$KP")" >> "$GITHUB_ENV"
           echo "COMMON=$(dirname "$KP")/common" >> "$GITHUB_ENV"
-          echo "kernel_platform trouve : $KP"
 
       # ── Update EZJ1 PAR-DESSUS la base (ordre officiel Samsung) ──
       - name: Apply update EZJ1
@@ -184,13 +237,19 @@ jobs:
           mkdir -p out
           zcat "$GITHUB_WORKSPACE/config-e3q.txt.gz" > out/.config
           ./scripts/config --file out/.config -d LOCALVERSION_AUTO
+          # E-A4 : JAMAIS de modules compresses — sinon .ko.gz silencieux
+          # et collecte faussement vide (piege system_dlkm compresse)
+          ./scripts/config --file out/.config -d MODULE_COMPRESS
+          # E-A5 : BTF de module inutile pour insmod — enleve la
+          # dependance fragile pahole/resolve_btfids
+          ./scripts/config --file out/.config -d DEBUG_INFO_BTF
           # pile mt76x2u absente du config brique — ajoutee ici
           ./scripts/config --file out/.config -e WLAN_VENDOR_MEDIATEK \
             -m MT76_CORE -m MT76_USB -m MT76x02_LIB -m MT76x02_USB \
             -m MT76x2_COMMON -m MT76x2U
           make LLVM=1 ARCH=arm64 O=out olddefconfig
           echo "--- valeurs cles ---"
-          grep -E "CONFIG_(MODVERSIONS=|MODULE_UNLOAD=|SMP=|PREEMPT=|CFG80211=|MAC80211=|MT76)" out/.config || true
+          grep -E "CONFIG_(MODVERSIONS=|MODULE_UNLOAD=|SMP=|PREEMPT=|CFG80211=|MAC80211=|MT76|MODULE_COMPRESS|DEBUG_INFO_BTF)" out/.config || true
           if ! grep -q "^CONFIG_MODVERSIONS=y" out/.config; then
             echo "::error::CONFIG_MODVERSIONS disparu — la config importee est-elle la bonne ?"
             exit 1
@@ -285,4 +344,3 @@ jobs:
         with:
           name: samsung-modules
           path: ko/
-
