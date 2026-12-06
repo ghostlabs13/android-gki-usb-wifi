@@ -1,24 +1,25 @@
 name: Build Wi-Fi modules (Samsung source EZJ1)
 
 # ═══════════════════════════════════════════════════════════════════
-# build-samsung.yml · v4.3 · 06/12/2026 · PORTE 2 du plan Wifi Forge
+# build-samsung.yml · v4.4 · 06/12/2026 · PORTE 2 du plan Wifi Forge
 # Changelog :
 #  v4.0 → v4.1 : URL clang reparée (prefixe "clang-" double) — faute
-#    du run 1 tracee [S2] ; verifiee contre googlesource : le
-#    toolchain = DOSSIER clang-r450784e, present sur
-#    refs/heads/android14-release (premiere branche essayee).
-#  v4.1 → v4.2 : E-A1 tar interieur de la base gere ; E-A2
-#    kernel_platform ambigu → candidats comptes+affiches, preference
-#    au candidat au frere msm-kernel (signature pineapple).
-#  v4.2 → v4.3 (audit deraisonnable maximum, 5 passes) :
-#    E-A3 restauration du swap 24G de la recette-modele (anti-OOM) ;
-#    E-A4 -d MODULE_COMPRESS (sinon .ko.gz silencieux → collecte
-#    faussement vide — piege du system_dlkm compresse) ;
-#    E-A5 -d DEBUG_INFO_BTF (module BTF inutile pour insmod, enleve
-#    la fragilite pahole/resolve_btfids).
-#    Runner ubuntu-22.04 GARDE : mesure en fonctionnement aujourd'hui
-#    (run 16:34), retrait complet seulement le 17/04/2027 (source :
-#    actions/runner-images issue #14254) — declare.
+#    du run 1 tracee [S2] ; verifiee contre googlesource.
+#  v4.1 → v4.2 : E-A1 tar interieur gere ; E-A2 kernel_platform
+#    ambigu → candidats comptes+affiches.
+#  v4.2 → v4.3 : E-A3 swap 24G ; E-A4 -d MODULE_COMPRESS ;
+#    E-A5 -d DEBUG_INFO_BTF.
+#  v4.3 → v4.4 (MESURE BRIQUE 06/12, unzip -l) : la base contient
+#    EXACTEMENT 4 fichiers — Kernel.tar.gz (641 912 477 o) +
+#    Platform.tar.gz (42 479 022 o) + README_Kernel.txt (3 636 o) +
+#    README_Platform.txt (2 148 o). Fautes v4.3 corrigees :
+#    E-A6 le garde cherchait "*kernel*" EN MINUSCULES → "Kernel.tar.gz"
+#    majuscule lui a echappe → desormais TOUS les *.tar.gz sont
+#    extraits, chacun dans son tiroir oss/inner-N ;
+#    E-A7 l'affichage ne montrait que les dossiers → desormais
+#    fichiers ET dossiers listes ; READMEs officiels cat dans le log.
+#    Run precedent : clang OK (3m45s), base 670 678 439 o = exact,
+#    swap OK — tout ce socle reste valable.
 #
 # Forge la pile mt76x2u (Alfa AWUS036ACM / MT7612U) contre la source
 # SAMSUNG EZIF-base + update EZJ1, avec la CONFIG REELLE de la brique.
@@ -130,33 +131,46 @@ jobs:
           fi
           ls -la base.zip
 
+      # ── E-A7 : lister FICHIERS et dossiers + cat READMEs ────────
       - name: Extract base
         run: |
           mkdir -p oss
           unzip -q base.zip -d oss
           rm -f base.zip
           find oss -type d -name .git -exec rm -rf {} + 2>/dev/null || true
-          echo "--- oss : 60 premiers dossiers ---"
-          find oss -maxdepth 3 -type d | head -60
+          echo "--- oss : 40 premiers fichiers ET dossiers ---"
+          find oss -maxdepth 3 \( -type f -o -type d \) | head -40
+          echo "--- READMEs officiels Samsung ---"
+          for R in $(find oss -maxdepth 2 -iname "README*.txt" | sort); do
+            echo "===== $R ====="
+            cat "$R"
+          done
           df -h
 
-      # ── Localisation robuste [E-A1/E-A2, audit v4.2] ─────────────
-      - name: Locate kernel_platform
+      # ── E-A6 [v4.4] : extraire TOUS les tarballs interieurs ─────
+      #    (mesure brique : Kernel.tar.gz + Platform.tar.gz, aucun
+      #    filtre de nom — la casse de "Kernel" a vaincu la v4.3)
+      - name: Extract inner tarballs and locate kernel_platform
         run: |
-          # E-A1 : la base peut contenir un tar interieur (modele prouve
-          # par l'enveloppe EZJ1 : zip -> *_kernel.tar.gz -> arbre)
-          if [ -z "$(find oss -type d -name kernel_platform)" ]; then
-            INNER=$(find oss -type f -name "*kernel*.tar.gz" | head -1)
-            if [ -n "$INNER" ]; then
-              echo "::warning::kernel_platform absent — extraction du tar interieur : $INNER"
-              tar -xzf "$INNER" -C oss
-              find oss -type d -name .git -exec rm -rf {} + 2>/dev/null || true
-              echo "--- oss apres extraction interieure : 60 premiers dossiers ---"
-              find oss -maxdepth 3 -type d | head -60
-            else
-              echo "Aucun tar interieur *.tar.gz trouve."
-            fi
+          N=0
+          for T in $(find oss -maxdepth 2 -type f -name "*.tar.gz" | sort); do
+            echo "=== tar interieur : $T — 10 premieres entrees ==="
+            tar -tzf "$T" | head -10
+            DEST="oss/inner-$N"
+            mkdir -p "$DEST"
+            tar -xzf "$T" -C "$DEST"
+            echo "extrait dans $DEST"
+            N=$((N+1))
+          done
+          echo "tarballs interieurs extraits : $N"
+          if [ "$N" -eq 0 ]; then
+            echo "::error::aucun tar interieur — contenu complet :"
+            find oss -type f | head -40
+            exit 1
           fi
+          echo "--- oss apres extraction : 60 premiers dossiers ---"
+          find oss -maxdepth 4 -type d | head -60
+          df -h
           # E-A2 : candidats comptes, affiches, selection sure
           NCAND=$(find oss -type d -name kernel_platform | wc -l)
           echo "candidats kernel_platform : $NCAND"
