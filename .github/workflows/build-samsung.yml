@@ -1,1 +1,288 @@
+name: Build Wi-Fi modules (Samsung source EZJ1)
+
+# ═══════════════════════════════════════════════════════════════════
+# build-samsung.yml · v4 · 06/12/2026 · PORTE 2 du plan Wifi Forge
+# Régénéré au Num 3 depuis le bilan (la v3 du fork fut mesurée VIDE,
+# 1 octet — rien n'effacé, rien d'inventé).
+#
+# Forge la pile mt76x2u (Alfa AWUS036ACM / MT7612U) contre la source
+# SAMSUNG EZIF-base + update EZJ1, avec la CONFIG RÉELLE de la brique.
+# Doctrine : pile mt76 PAR-DESSUS cfg80211/mac80211 stock — les
+# cfg80211.ko et mac80211.ko forgés ne sont JAMAIS livrés.
+#
+# Une seule entrée : oss_url = URL directe du zip de base
+#   SM-S928B_17_Opensource.zip (~671 Mo)
+# L'enveloppe update EZJ1 vit déjà à la racine du dépôt
+#   (SM-S928B_17_Opensource_S928BXXS6EZJ1_....zip, ~388 Ko)
+#   ainsi que config-e3q.txt.gz (config de la brique, 46 608 o).
+#
+# Ordre officiel Samsung (notice EZJ1) : base EZIF d'abord,
+# update EZJ1 par-dessus. Contrôle 6.1.162 APRÈS update.
+# ═══════════════════════════════════════════════════════════════════
+
+on:
+  workflow_dispatch:
+    inputs:
+      oss_url:
+        description: "URL directe du zip SM-S928B_17_Opensource.zip (base EZIF, ~671 Mo)"
+        required: true
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 330
+    env:
+      # Entrées via env uniquement [F-6] — jamais interpolées dans run:
+      OSS_URL: ${{ github.event.inputs.oss_url }}
+      EXPECTED_RELEASE: "6.1.162-android14-11-34343818-abS928BXXS6EZJ1"
+      CLANG_VER: "clang-r450784e"
+    steps:
+      - name: Checkout repo (config brique + enveloppe EZJ1)
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h
+
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev \
+            lz4 cpio kmod git curl zip file dwarves unzip
+          pahole --version
+
+      # ── Clang AVANT tout make [F-2] ─────────────────────────────
+      - name: Fetch Android Clang
+        run: |
+          mkdir -p clang
+          CV="$CLANG_VER"
+          got=0
+          fetch() {
+            # essaie une URL jusqu'a 3 fois avant d'abandonner
+            for try in 1 2 3; do
+              if curl -fsSL --retry 3 --retry-delay 2 "$1" -o c.tar.gz \
+                 && file c.tar.gz | grep -q gzip; then return 0; fi
+              echo "  retry $try failed"; sleep 3
+            done
+            return 1
+          }
+          for BR in android12-release android13-release android14-release android15-release android16-release main master; do
+            URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/${BR}/clang-${CV}.tar.gz"
+            echo "Trying $BR ..."
+            if fetch "$URL"; then
+              tar -xzf c.tar.gz -C clang && got=1 && echo "OK from $BR" && break
+            fi
+            rm -f c.tar.gz
+          done
+          if [ "$got" != "1" ]; then
+            echo "::error::Clang $CV introuvable sur toutes les branches connues."
+            exit 1
+          fi
+          clang/bin/clang --version
+
+      # ── Base EZIF par oss_url, lien mort DETECTE [F-5] ──────────
+      - name: Download base EZIF
+        run: |
+          ok=0
+          for try in 1 2 3; do
+            echo "telechargement base, essai $try ..."
+            rm -f base.zip
+            if curl -fsSL --retry 3 --retry-delay 5 --http1.1 "$OSS_URL" -o base.zip; then
+              ok=1; break
+            fi
+            sleep 5
+          done
+          if [ "$ok" != "1" ] || [ ! -s base.zip ] \
+             || ! file base.zip | grep -qi zip \
+             || [ "$(stat -c%s base.zip)" -lt 600000000 ]; then
+            echo "::error::Lien base mort ou incomplet (attendu ~671 Mo)."
+            echo "::error::REPLI : pousser la base en Release du fork et relancer avec l'URL de la Release."
+            ls -la base.zip 2>/dev/null || true
+            exit 1
+          fi
+          ls -la base.zip
+
+      - name: Extract base
+        run: |
+          mkdir -p oss
+          unzip -q base.zip -d oss
+          rm -f base.zip
+          find oss -type d -name .git -exec rm -rf {} + 2>/dev/null || true
+          echo "--- oss : 60 premiers dossiers ---"
+          find oss -maxdepth 3 -type d | head -60
+          df -h
+
+      - name: Locate kernel_platform
+        run: |
+          KP=$(find oss -type d -name kernel_platform | head -1)
+          if [ -z "$KP" ]; then
+            echo "::error::kernel_platform introuvable dans la base — relire les 60 dossiers affiches ci-dessus."
+            exit 1
+          fi
+          echo "KP_PARENT=$(dirname "$KP")" >> "$GITHUB_ENV"
+          echo "COMMON=$(dirname "$KP")/common" >> "$GITHUB_ENV"
+          echo "kernel_platform trouve : $KP"
+
+      # ── Update EZJ1 PAR-DESSUS la base (ordre officiel Samsung) ──
+      - name: Apply update EZJ1
+        run: |
+          UPD=$(ls SM-S928B_17_Opensource_*.zip 2>/dev/null | head -1)
+          if [ -z "$UPD" ]; then
+            echo "::error::enveloppe EZJ1 absente a la racine du depot."
+            exit 1
+          fi
+          rm -rf upd && mkdir upd
+          unzip -q "$UPD" -d upd
+          TARBALL=$(find upd -name "S928BXXS6EZJ1_kernel.tar.gz" | head -1)
+          if [ -z "$TARBALL" ]; then
+            echo "::error::S928BXXS6EZJ1_kernel.tar.gz introuvable. Contenu de l'enveloppe :"
+            find upd -type f | head -30
+            exit 1
+          fi
+          echo "--- 20 premieres entrees du tar ---"
+          tar -tzf "$TARBALL" | head -20
+          STRIP=$(tar -tzf "$TARBALL" | awk -F'/' '
+            /(^|\/)kernel_platform\// {
+              n=split($0,a,"/")
+              for(i=1;i<=n;i++) if(a[i]=="kernel_platform") {print i-1; exit}
+            }')
+          if [ -z "$STRIP" ]; then
+            echo "::error::le tar ne contient pas kernel_platform — relire les entrees affichees."
+            exit 1
+          fi
+          echo "strip-components = $STRIP"
+          echo "cible = $KP_PARENT"
+          tar -xzf "$TARBALL" --strip-components="$STRIP" -C "$KP_PARENT"
+          rm -rf upd
+
+      # ── Controle scelle : 6.1.162 APRES update ──────────────────
+      - name: Verify 6.1.162 after update
+        run: |
+          cd "$COMMON"
+          V=$(awk '/^VERSION *=/{v=$3} /^PATCHLEVEL *=/{p=$3} /^SUBLEVEL *=/{s=$3} END{print v"."p"."s}' Makefile)
+          echo "VERSION apres update = $V"
+          if [ "$V" != "6.1.162" ]; then
+            echo "::error::attendu 6.1.162, obtenu $V — base/update mal appariees."
+            exit 1
+          fi
+
+      - name: Check mt76 present in common
+        run: |
+          if [ ! -d "$COMMON/drivers/net/wireless/mediatek/mt76" ]; then
+            echo "::error::mt76 absent de kernel_platform/common — arbre inattendu."
+            find "$COMMON/drivers/net/wireless" -maxdepth 2 -type d 2>/dev/null | head -30
+            exit 1
+          fi
+          ls "$COMMON/drivers/net/wireless/mediatek/mt76" | head -20
+
+      # ── Config REELLE de la brique, pas un defconfig ────────────
+      - name: Configure (config brique importee)
+        run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          cd "$COMMON"
+          mkdir -p out
+          zcat "$GITHUB_WORKSPACE/config-e3q.txt.gz" > out/.config
+          ./scripts/config --file out/.config -d LOCALVERSION_AUTO
+          # pile mt76x2u absente du config brique — ajoutee ici
+          ./scripts/config --file out/.config -e WLAN_VENDOR_MEDIATEK \
+            -m MT76_CORE -m MT76_USB -m MT76x02_LIB -m MT76x02_USB \
+            -m MT76x2_COMMON -m MT76x2U
+          make LLVM=1 ARCH=arm64 O=out olddefconfig
+          echo "--- valeurs cles ---"
+          grep -E "CONFIG_(MODVERSIONS=|MODULE_UNLOAD=|SMP=|PREEMPT=|CFG80211=|MAC80211=|MT76)" out/.config || true
+          if ! grep -q "^CONFIG_MODVERSIONS=y" out/.config; then
+            echo "::error::CONFIG_MODVERSIONS disparu — la config importee est-elle la bonne ?"
+            exit 1
+          fi
+
+      # ── Vermagic exact [E-2/F-1] : sonde puis forcage ───────────
+      - name: Force vermagic exact
+        run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          cd "$COMMON"
+          REL=$(make LLVM=1 ARCH=arm64 O=out kernelrelease)
+          echo "kernelrelease sans forage = [$REL]"
+          if [ "$REL" != "$EXPECTED_RELEASE" ]; then
+            SUFFIX="${EXPECTED_RELEASE#"$REL"}"
+            echo "suffixe manquant = [$SUFFIX]"
+            ./scripts/config --file out/.config --set-str LOCALVERSION "$SUFFIX"
+            make LLVM=1 ARCH=arm64 O=out olddefconfig
+            REL2=$(make LLVM=1 ARCH=arm64 O=out kernelrelease)
+            echo "kernelrelease apres forage = [$REL2]"
+            if [ "$REL2" != "$EXPECTED_RELEASE" ]; then
+              echo "::error::impossible d'obtenir $EXPECTED_RELEASE (obtenu : $REL2)"
+              exit 1
+            fi
+          fi
+          echo "VERMAGIC_RELEASE=$EXPECTED_RELEASE" >> "$GITHUB_ENV"
+
+      - name: modules_prepare
+        run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          cd "$COMMON"
+          make LLVM=1 ARCH=arm64 O=out -j$(nproc) modules_prepare
+
+      # ── Stack wireless d'abord : leurs exports peuplent
+      #    Module.symvers, donc les CRC genksyms des symboles
+      #    importes par mt76 (ieee80211_alloc_hw_nm, etc.) ─────────
+      - name: Build wireless stack (CRC)
+        run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          cd "$COMMON"
+          make LLVM=1 ARCH=arm64 O=out -j$(nproc) net/wireless/ net/mac80211/
+
+      - name: Build mt76 (pile mt76x2u)
+        run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          cd "$COMMON"
+          make LLVM=1 ARCH=arm64 O=out -j$(nproc) drivers/net/wireless/mediatek/mt76/
+
+      - name: Show module_layout CRC
+        if: always()
+        run: |
+          echo "=== module_layout CRC (a comparer cote brique si besoin) ==="
+          grep -w module_layout "$COMMON/out/Module.symvers" || echo "not found"
+
+      # ── Collecte [E-1] : find+cp, pas de redirection fragile ────
+      #    Doctrine : JAMAIS cfg80211.ko / mac80211.ko dans l'artefact.
+      - name: Collect modules
+        if: always()
+        run: |
+          mkdir -p ko
+          MISSING=0
+          for m in mt76.ko mt76-usb.ko mt76x02-lib.ko mt76x2-common.ko mt76x02-usb.ko mt76x2u.ko; do
+            f=$(find "$COMMON/out" -name "$m" | head -1)
+            if [ -n "$f" ]; then
+              cp "$f" ko/
+            else
+              echo "::error::$m absent du build"
+              MISSING=1
+            fi
+          done
+          if [ "$MISSING" != "0" ]; then exit 1; fi
+          cp "$COMMON/out/Module.symvers" ko/ 2>/dev/null || true
+          echo "--- collecte ---"
+          ls -la ko/
+
+      - name: Vermagic final check
+        run: |
+          VM=$(modinfo ko/mt76x2u.ko | awk '/^vermagic:/{print $2}')
+          echo "vermagic forge = [$VM]"
+          case "$VM" in
+            "$VERMAGIC_RELEASE"*)
+              echo "vermagic CONFORME a la chaine uname de la brique"
+              ;;
+            *)
+              echo "::error::vermagic non conforme : $VM"
+              exit 1
+              ;;
+          esac
+
+      - name: Upload artifact samsung-modules
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: samsung-modules
+          path: ko/
 
