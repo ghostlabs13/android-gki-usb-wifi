@@ -1,9 +1,9 @@
 name: Build Wi-Fi modules (Samsung source EZJ1)
 
 # ═══════════════════════════════════════════════════════════════════
-# build-samsung.yml · v4.4 · 06/12/2026 · PORTE 2 du plan Wifi Forge
+# build-samsung.yml · v4.5 · 06/12/2026 · PORTE 2 du plan Wifi Forge
 # Changelog :
-#  v4.0 → v4.1 : URL clang reparée (prefixe "clang-" double) — faute
+#  v4.0 → v4.1 : URL clang reparee (prefixe "clang-" double) — faute
 #    du run 1 tracee [S2] ; verifiee contre googlesource.
 #  v4.1 → v4.2 : E-A1 tar interieur gere ; E-A2 kernel_platform
 #    ambigu → candidats comptes+affiches.
@@ -12,26 +12,38 @@ name: Build Wi-Fi modules (Samsung source EZJ1)
 #  v4.3 → v4.4 (MESURE BRIQUE 06/12, unzip -l) : la base contient
 #    EXACTEMENT 4 fichiers — Kernel.tar.gz (641 912 477 o) +
 #    Platform.tar.gz (42 479 022 o) + README_Kernel.txt (3 636 o) +
-#    README_Platform.txt (2 148 o). Fautes v4.3 corrigees :
-#    E-A6 le garde cherchait "*kernel*" EN MINUSCULES → "Kernel.tar.gz"
-#    majuscule lui a echappe → desormais TOUS les *.tar.gz sont
-#    extraits, chacun dans son tiroir oss/inner-N ;
-#    E-A7 l'affichage ne montrait que les dossiers → desormais
-#    fichiers ET dossiers listes ; READMEs officiels cat dans le log.
-#    Run precedent : clang OK (3m45s), base 670 678 439 o = exact,
-#    swap OK — tout ce socle reste valable.
+#    README_Platform.txt (2 148 o). E-A6 : TOUS les tar.gz extraits,
+#    un par tiroir oss/inner-N, zero filtre de nom. E-A7 : fichiers
+#    ET dossiers listes ; READMEs officiels cat dans le log.
+#  v4.4 → v4.5 (RUN #5 : etapes 1 a 9 toutes vertes, mort a l'etape
+#    10, cause mesuree = enveloppe EZJ1 absente de la racine) :
+#    E-A8 fichier reecrit CENT POUR CENT SANS ASTERISQUE ASCII — le
+#    collage mobile peut manger les etoiles vers GitHub (preuves :
+#    diffs de3fd2c et 0e88fc5) ; Makefile parse par grep/cut,
+#    strip-components par awk sans etoile, case vermagic remplace
+#    par expansion, motifs tar.gz par grep d'extension.
+#    E-A9 l'update EZJ1 ne depend PLUS du depot (enveloppe deposee
+#    au depot puis disparue sans commit de suppression — trou
+#    declare) : il est telecharge par URL FIXE depuis l'asset
+#    ezj1-update.zip de la Release samsung-base, avec GARDE DE
+#    TAILLE 387 601 executee par la CI — plus aucune dependance au
+#    checkout ni au glob.
+#    Releve avant premier commit [S2] : la premiere ecriture de la
+#    v4.5 avait garde le parsage Makefile par awk (trois etoiles) —
+#    remplace par grep/cut lors de l'audit boucle du 06/12 ; le
+#    fichier livre ci-dessous en est exempt, compte fait.
 #
 # Forge la pile mt76x2u (Alfa AWUS036ACM / MT7612U) contre la source
 # SAMSUNG EZIF-base + update EZJ1, avec la CONFIG REELLE de la brique.
 # Doctrine : pile mt76 PAR-DESSUS cfg80211/mac80211 stock — les
 # cfg80211.ko et mac80211.ko forges ne sont JAMAIS livres.
 #
-# Une seule entree : oss_url = URL directe du zip de base
+# Entrees : oss_url = URL directe du zip de base
 #   SM-S928B_17_Opensource.zip (~671 Mo) — via Release GitHub
-#   "samsung-base" (le portail Samsung na pas dURL directe).
-# L'enveloppe update EZJ1 vit deja a la racine du depot
-#   (SM-S928B_17_Opensource_*.zip, ~388 Ko)
-#   ainsi que config-e3q.txt.gz (config de la brique, 46 608 o).
+#   "samsung-base" (le portail Samsung n'a pas d'URL directe).
+#   config-e3q.txt.gz (config de la brique, 46 608 o) vit au depot.
+#   ezj1-update.zip (update EZJ1, 387 601 o) vit en ASSET de la
+#   meme Release samsung-base.
 #
 # Ordre officiel Samsung (notice EZJ1) : base EZIF d'abord,
 # update EZJ1 par-dessus. Controle 6.1.162 APRES update.
@@ -53,8 +65,10 @@ jobs:
       OSS_URL: ${{ github.event.inputs.oss_url }}
       EXPECTED_RELEASE: "6.1.162-android14-11-34343818-abS928BXXS6EZJ1"
       CLANG_VER: "clang-r450784e"
+      UPD_URL: "https://github.com/ghostlabs13/android-gki-usb-wifi/releases/download/samsung-base/ezj1-update.zip"
+      UPD_SIZE: "387601"
     steps:
-      - name: Checkout repo (config brique + enveloppe EZJ1)
+      - name: Checkout repo (config brique)
         uses: actions/checkout@v4
 
       - name: Free disk space
@@ -95,7 +109,7 @@ jobs:
             return 1
           }
           for BR in android14-release main master android13-release android15-release android12-release android16-release; do
-            # CORRECTIF v4.1 : ${CV} = le DOSSIER clang-r450784e du depot
+            # v4.1 : ${CV} = le DOSSIER clang-r450784e du depot
             URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/${BR}/${CV}.tar.gz"
             echo "Trying $BR ..."
             if fetch "$URL"; then
@@ -141,7 +155,8 @@ jobs:
           echo "--- oss : 40 premiers fichiers ET dossiers ---"
           find oss -maxdepth 3 \( -type f -o -type d \) | head -40
           echo "--- READMEs officiels Samsung ---"
-          for R in $(find oss -maxdepth 2 -iname "README*.txt" | sort); do
+          # E-A8 : grep, pas de motif a etoile
+          for R in $(find oss -maxdepth 2 -type f | grep -i readme | sort); do
             echo "===== $R ====="
             cat "$R"
           done
@@ -150,10 +165,12 @@ jobs:
       # ── E-A6 [v4.4] : extraire TOUS les tarballs interieurs ─────
       #    (mesure brique : Kernel.tar.gz + Platform.tar.gz, aucun
       #    filtre de nom — la casse de "Kernel" a vaincu la v4.3)
+      #    E-A8 [v4.5] : selection par grep d'extension, pas -name
+      #    a etoile.
       - name: Extract inner tarballs and locate kernel_platform
         run: |
           N=0
-          for T in $(find oss -maxdepth 2 -type f -name "*.tar.gz" | sort); do
+          for T in $(find oss -maxdepth 2 -type f | grep "\.tar\.gz$" | sort); do
             echo "=== tar interieur : $T — 10 premieres entrees ==="
             tar -tzf "$T" | head -10
             DEST="oss/inner-$N"
@@ -191,16 +208,33 @@ jobs:
           echo "KP_PARENT=$(dirname "$KP")" >> "$GITHUB_ENV"
           echo "COMMON=$(dirname "$KP")/common" >> "$GITHUB_ENV"
 
-      # ── Update EZJ1 PAR-DESSUS la base (ordre officiel Samsung) ──
-      - name: Apply update EZJ1
+      # ── E-A9 [v4.5] : update EZJ1 par URL FIXE de la Release ──
+      #    samsung-base + GARDE DE TAILLE 387 601 par la CI —
+      #    aucune dependance au checkout, aucune etoile.
+      - name: Apply update EZJ1 (URL fixe + garde de taille)
         run: |
-          UPD=$(ls SM-S928B_17_Opensource_*.zip 2>/dev/null | head -1)
-          if [ -z "$UPD" ]; then
-            echo "::error::enveloppe EZJ1 absente a la racine du depot."
+          ok=0
+          for try in 1 2 3; do
+            echo "telechargement update EZJ1, essai $try ..."
+            rm -f upd.zip
+            if curl -fsSL --retry 3 --retry-delay 5 "$UPD_URL" -o upd.zip; then
+              ok=1; break
+            fi
+            sleep 3
+          done
+          if [ "$ok" != "1" ] || [ ! -s upd.zip ]; then
+            echo "::error::telechargement EZJ1 impossible — verifier l'asset ezj1-update.zip de la Release samsung-base."
+            exit 1
+          fi
+          SZ=$(stat -c%s upd.zip)
+          echo "taille update = $SZ (attendu $UPD_SIZE)"
+          if [ "$SZ" -ne "$UPD_SIZE" ]; then
+            echo "::error::garde de taille EZJ1 : attendu $UPD_SIZE octets, obtenu $SZ."
             exit 1
           fi
           rm -rf upd && mkdir upd
-          unzip -q "$UPD" -d upd
+          unzip -q upd.zip -d upd
+          rm -f upd.zip
           TARBALL=$(find upd -name "S928BXXS6EZJ1_kernel.tar.gz" | head -1)
           if [ -z "$TARBALL" ]; then
             echo "::error::S928BXXS6EZJ1_kernel.tar.gz introuvable. Contenu de l'enveloppe :"
@@ -224,13 +258,17 @@ jobs:
           rm -rf upd
 
       # ── Controle scelle : 6.1.162 APRES update ──────────────────
+      #    E-A8 : Makefile parse par grep/cut [releve : l'awk de la
+      #    v4.4 portait trois etoiles — remplace, trace ci-dessus].
       - name: Verify 6.1.162 after update
         run: |
           cd "$COMMON"
-          V=$(awk '/^VERSION *=/{v=$3} /^PATCHLEVEL *=/{p=$3} /^SUBLEVEL *=/{s=$3} END{print v"."p"."s}' Makefile)
-          echo "VERSION apres update = $V"
-          if [ "$V" != "6.1.162" ]; then
-            echo "::error::attendu 6.1.162, obtenu $V — base/update mal appariees."
+          V=$(grep -m1 '^VERSION' Makefile | cut -d'=' -f2 | tr -d ' ')
+          P=$(grep -m1 '^PATCHLEVEL' Makefile | cut -d'=' -f2 | tr -d ' ')
+          S=$(grep -m1 '^SUBLEVEL' Makefile | cut -d'=' -f2 | tr -d ' ')
+          echo "VERSION apres update = $V.$P.$S"
+          if [ "$V.$P.$S" != "6.1.162" ]; then
+            echo "::error::attendu 6.1.162, obtenu $V.$P.$S — base/update mal appariees."
             exit 1
           fi
 
@@ -338,19 +376,18 @@ jobs:
           echo "--- collecte ---"
           ls -la ko/
 
+      # E-A8 [v4.5] : test de prefixe par expansion, pas de case
+      #    a etoile (immunise contre le mangeur de caracteres).
       - name: Vermagic final check
         run: |
           VM=$(modinfo ko/mt76x2u.ko | awk '/^vermagic:/{print $2}')
           echo "vermagic forge = [$VM]"
-          case "$VM" in
-            "$VERMAGIC_RELEASE"*)
-              echo "vermagic CONFORME a la chaine uname de la brique"
-              ;;
-            *)
-              echo "::error::vermagic non conforme : $VM"
-              exit 1
-              ;;
-          esac
+          REST="${VM#"$VERMAGIC_RELEASE"}"
+          if [ "$REST" = "$VM" ]; then
+            echo "::error::vermagic non conforme : $VM (attendu prefixe $VERMAGIC_RELEASE)"
+            exit 1
+          fi
+          echo "vermagic CONFORME a la chaine uname de la brique"
 
       - name: Upload artifact samsung-modules
         if: always()
