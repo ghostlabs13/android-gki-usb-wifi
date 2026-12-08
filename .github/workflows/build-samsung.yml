@@ -1,7 +1,7 @@
 name: Build Wi-Fi modules (Samsung source EZJ1)
 
 # ═══════════════════════════════════════════════════════════════════
-# build-samsung.yml · v4.6 · 08/12/2026 · PORTE 2 du plan Wifi Forge
+# build-samsung.yml · v4.7 · 08/12/2026 · PORTE 2 du plan Wifi Forge
 # Changelog :
 #  v4.0 → v4.1 : URL clang reparee (prefixe "clang-" double) — faute
 #    du run 1 tracee [S2] ; verifiee contre googlesource.
@@ -22,44 +22,44 @@ name: Build Wi-Fi modules (Samsung source EZJ1)
 #    diffs de3fd2c et 0e88fc5) ; Makefile parse par grep/cut,
 #    strip-components par awk sans etoile, case vermagic remplace
 #    par expansion, motifs tar.gz par grep d'extension.
-#    E-A9 l'update EZJ1 ne depende PLUS du depot (enveloppe deposee
-#    au depot puis disparue sans commit de suppression — trou
-#    declare) : il est telecharge par URL FIXE depuis l'asset
-#    ezj1-update.zip de la Release samsung-base, avec GARDE DE
-#    TAILLE 387 601 executee par la CI — plus aucune dependance au
-#    checkout ni au glob.
+#    E-A9 l'update EZJ1 ne depende PLUS du depot : il est telecharge
+#    par URL FIXE depuis l'asset ezj1-update.zip de la Release
+#    samsung-base, avec GARDE DE TAILLE 387 601 executee par la CI.
 #    Releve avant premier commit [S2] : la premiere ecriture de la
-#    v4.5 avait garde le parsage Makefile par awk (trois etoiles) —
-#    remplace par grep/cut lors de l'audit boucle du 06/12.
-#  v4.5 → v4.6 (AUDIT BOUCLES du 08/12, avant commit — releves
-#    tracees [S2]) :
-#    E-A10 GARDE PRE-CURL sur oss_url (cause du run #7, blindee) :
-#    la CI affiche l'URL recue, nettoie espaces/retours-ligne
-#    invisibles colles avec, et refuse de partir si le champ est
-#    vide, ne commence pas par https:// ou ne finit pas par .zip —
-#    le piege #:~:text= est piege aussi.
-#    E-A11 GARDE CONFIG BRIQUE PRECOCE : verification immediate de
-#    config-e3q.txt.gz apres le checkout — motivee par le precedent
-#    de l'enveloppe disparue sans commit de suppression.
-#    RELEVE MAJEUR herite de la v4.4, jamais atteinte par les runs :
-#    le forcage LOCALVERSION calculait "attendu MOINS kernelrelease
-#    sonde" puis REMPLACCAIT le LOCALVERSION par ce delta — un
-#    suffixe partiel dans la config brique produisait un vermagic
-#    faux apres des heures de compilation. CORRIGE : forcage
-#    DETERMINISTE — suffixe complet "attendu MOINS noyau Makefile",
-#    pose d'un seul tenant, kernelrelease recontrole, stop net sinon.
-#  v4.6-bis (RE-AUDIT du 08/12, ronde supplementaire — releves
-#    LATENTS, lignes jamais executees par un run) :
-#    E-A12 les parseurs Makefile (VERSION/PATCHLEVEL/SUBLEVEL)
-#    nettoyent desormais TABULATIONS en plus des espaces (tr -d
-#    ' \t') — le Makefile Samsung n'a jamais ete mesure ; une
-#    tabulation aurait rendu les controles opaques.
-#    E-A13 EXTRAVERSION affiche au log (etapes Verify-6.1.162 et
-#    vermagic) — si Samsung porte un EXTRAVERSION non vide, le
-#    suffixe force doublerait et le refus serait bruyant mais
-#    opaque ; desormais la cause est LISIBLE a la premiere seconde.
-#    Pas d'auto-soustraction : jamais de code sur une hypothese non
-#    mesuree — la visibilite suffit, l'iteration tranchera.
+#    v4.5 avait garde le parsage Makefile par awk (trois etoiles).
+#  v4.5 → v4.6 (AUDIT BOUCLES du 08/12, avant commit) :
+#    E-A10 GARDE PRE-CURL sur oss_url — affichage, nettoyage
+#    espaces/retours-ligne invisibles, refus si vide/sans https://,
+#    sans .zip final. E-A11 GARDE CONFIG BRIQUE PRECOCE.
+#    RELEVE MAJEUR herite de la v4.4 : le forcage LOCALVERSION
+#    calculait un delta perdant la chaine -android14-11 si suffixe
+#    partiel — CORRIGE en forcage DETERMINISTE (suffixe complet
+#    attendu MOINS noyau Makefile, pose d'un tenant, recontrole).
+#    E-A12 tabulations nettoyees dans les parseurs Makefile.
+#    E-A13 EXTRAVERSION affiche au log (etapes Verify + vermagic).
+#  v4.6 → v4.7 (RUN #8, 08/12 : MARCHE 10 GAGNEE pour la premiere
+#    fois — update 387 601/387 601 exact, tar mesure prefixe
+#    Kernel/, STRIP=1, overlay pose ; E-A10 a attrape TROIS
+#    ESPACES de tete dans oss_url EN DIRECT = cause du run #7
+#    finalement MESUREE ; garde config 46608 OK. Mort a l'etape
+#    suivante) :
+#    E-A14 RELEVE DU GARDIEN, faute heritee de la v4.4, jamais
+#    atteinte par les runs puisque aucun n'avait passe la marche
+#    10, et ratee par 4 rondes d'audit (confusion parent-overlay
+#    / parent-module) : COMMON valait dirname-du-kernel_platform
+#    PLUS common (oss/inner-0/common) — un niveau de trop. Le
+#    message vivait deja, masque, dans les cascades des runs
+#    #5 a #7. CORRIGE : COMMON = KP/common, le vrai chemin.
+#    Garde d'existence ajoutee sur common (listing du
+#    kernel_platform choisi si absent) : l'inconnu "common existe
+#    dans la base EZIF ?" reste non mesure — sa sonde l'attrapera.
+#  v4.7-bis (AUDIT BOUCLE ronde 5, microscope — releve
+#    MICROSCOPIQUE, robustesse) :
+#    E-A10+ le nettoyage de la garde pre-curl enleve desormais AUSSI
+#    la TABULATION (tr -d ' \t\r\n' au lieu de ' \r\n') — une URL
+#    collee avec tabulation de tete etait refusee bruyamment (bien)
+#    mais autant la nettoyer comme les espaces ; zero effet de bord
+#    (aucune tabulation legitime dans une URL de Release).
 #
 # Forge la pile mt76x2u (Alfa AWUS036ACM / MT7612U) contre la source
 # SAMSUNG EZIF-base + update EZJ1, avec la CONFIG REELLE de la brique.
@@ -166,14 +166,15 @@ jobs:
           clang/bin/clang --version
 
       # ── Base EZIF par oss_url, lien mort DETECTE [F-5] ──────────
-      #    E-A10 [v4.6] : garde pre-curl — affichage de l'URL recue,
-      #    nettoyage des espaces/retours-ligne invisibles, refus net
-      #    si vide, sans https://, ou sans .zip final (cause du run
-      #    #7 et piege #:~:text=, blindees ici).
+      #    E-A10 [v4.6, E-A10+ v4.7-bis] : garde pre-curl — affichage
+      #    de l'URL recue, nettoyage espaces/TABULATIONS/retours-ligne
+      #    invisibles, refus net si vide, sans https://, ou sans .zip
+      #    final. PREUVE VIVANTE au run #8 : trois espaces de tete
+      #    attrapes et nettoyes.
       - name: Download base EZIF
         run: |
           echo "oss_url recue = [$OSS_URL]"
-          CLEAN=$(printf '%s' "$OSS_URL" | tr -d ' \r\n')
+          CLEAN=$(printf '%s' "$OSS_URL" | tr -d ' \t\r\n')
           if [ -z "$CLEAN" ]; then
             echo "::error::oss_url est VIDE — au lancement, colle l'URL complete du zip de base dans le champ."
             exit 1
@@ -224,8 +225,6 @@ jobs:
           df -h
 
       # ── E-A6 [v4.4] : extraire TOUS les tarballs interieurs ─────
-      #    (mesure brique : Kernel.tar.gz + Platform.tar.gz, aucun
-      #    filtre de nom — la casse de "Kernel" a vaincu la v4.3)
       #    E-A8 [v4.5] : selection par grep d'extension, pas -name
       #    a etoile.
       - name: Extract inner tarballs and locate kernel_platform
@@ -267,11 +266,16 @@ jobs:
           fi
           echo "kernel_platform choisi : $KP"
           echo "KP_PARENT=$(dirname "$KP")" >> "$GITHUB_ENV"
-          echo "COMMON=$(dirname "$KP")/common" >> "$GITHUB_ENV"
+          # E-A14 [v4.7] : COMMON vit DANS le kernel_platform choisi
+          # (releve du run #8 : dirname-plus-common enlevait un
+          # niveau de trop — faute heritee de la v4.4).
+          echo "COMMON=$KP/common" >> "$GITHUB_ENV"
 
       # ── E-A9 [v4.5] : update EZJ1 par URL FIXE de la Release ──
       #    samsung-base + GARDE DE TAILLE 387 601 par la CI —
-      #    aucune dependance au checkout, aucune etoile.
+      #    aucune dependance au checkout, aucune etoile. GAGNE au
+      #    run #8 (premiere fois) : 387601/387601 exact, tar
+      #    prefixe Kernel/ mesure, STRIP=1, overlay sur KP_PARENT.
       - name: Apply update EZJ1 (URL fixe + garde de taille)
         run: |
           ok=0
@@ -319,14 +323,16 @@ jobs:
           rm -rf upd
 
       # ── Controle scelle : 6.1.162 APRES update ──────────────────
-      #    E-A8 : Makefile parse par grep/cut [releve : l'awk de la
-      #    v4.4 portait trois etoiles — remplace, trace ci-dessus].
-      #    E-A12 : nettoyage des TABULATIONS en plus des espaces.
-      #    E-A13 : EXTRAVERSION affiche — s'il est non vide, le
-      #    forcage vermagic doublerait le suffixe ; la cause sera
-      #    LISIBLE ici des la premiere seconde.
+      #    E-A14 [v4.7] : garde d'existence sur common — l'inconnu
+      #    "common existe-t-il dans la base EZIF ?" reste non
+      #    mesure ; s'il manque, le refus affiche le listing.
       - name: Verify 6.1.162 after update
         run: |
+          if [ ! -d "$COMMON" ]; then
+            echo "::error::common introuvable a [$COMMON] — listing du kernel_platform choisi :"
+            find "$(dirname "$COMMON")" -maxdepth 2 -type d | head -30
+            exit 1
+          fi
           cd "$COMMON"
           V=$(grep -m1 '^VERSION' Makefile | cut -d'=' -f2 | tr -d ' \t')
           P=$(grep -m1 '^PATCHLEVEL' Makefile | cut -d'=' -f2 | tr -d ' \t')
@@ -374,12 +380,9 @@ jobs:
             exit 1
           fi
 
-      # ── Vermagic exact [E-2/F-1] — v4.6 REECRIT DETERMINISTE :
-      #    releve du 08/12 : l'ancien delta "attendu MOINS sonde"
-      #    perdait la chaine -android14-11 si le config brique
-      #    portait un suffixe partiel. Desormais : le suffixe est la
-      #    chaine COMPLETE "attendu MOINS noyau version Makefile",
-      #    posee d'un tenant, puis recontrole. Zero hypothese.
+      # ── Vermagic exact [E-2/F-1] — v4.6 DETERMINISTE :
+      #    suffixe complet "attendu MOINS noyau Makefile", pose
+      #    d'un tenant, puis recontrole. Zero hypothese.
       #    E-A12/E-A13 : tabulations nettoyees + EXTRAVERSION
       #    affiche avant forage.
       - name: Force vermagic exact (deterministe)
