@@ -1,7 +1,7 @@
 name: Build Wi-Fi modules (Samsung source EZJ1)
 
 # ═══════════════════════════════════════════════════════════════════
-# build-samsung.yml · v4.7 · 08/12/2026 · PORTE 2 du plan Wifi Forge
+# build-samsung.yml · v4.8 · 08/12/2026 · PORTE 2 du plan Wifi Forge
 # Changelog :
 #  v4.0 → v4.1 : URL clang reparee (prefixe "clang-" double) — faute
 #    du run 1 tracee [S2] ; verifiee contre googlesource.
@@ -15,51 +15,64 @@ name: Build Wi-Fi modules (Samsung source EZJ1)
 #    README_Platform.txt (2 148 o). E-A6 : TOUS les tar.gz extraits,
 #    un par tiroir oss/inner-N, zero filtre de nom. E-A7 : fichiers
 #    ET dossiers listes ; READMEs officiels cat dans le log.
-#  v4.4 → v4.5 (RUN #5 : etapes 1 a 9 toutes vertes, mort a l'etape
-#    10, cause mesuree = enveloppe EZJ1 absente de la racine) :
-#    E-A8 fichier reecrit CENT POUR CENT SANS ASTERISQUE ASCII — le
-#    collage mobile peut manger les etoiles vers GitHub (preuves :
-#    diffs de3fd2c et 0e88fc5) ; Makefile parse par grep/cut,
-#    strip-components par awk sans etoile, case vermagic remplace
-#    par expansion, motifs tar.gz par grep d'extension.
-#    E-A9 l'update EZJ1 ne depende PLUS du depot : il est telecharge
-#    par URL FIXE depuis l'asset ezj1-update.zip de la Release
-#    samsung-base, avec GARDE DE TAILLE 387 601 executee par la CI.
-#    Releve avant premier commit [S2] : la premiere ecriture de la
-#    v4.5 avait garde le parsage Makefile par awk (trois etoiles).
-#  v4.5 → v4.6 (AUDIT BOUCLES du 08/12, avant commit) :
-#    E-A10 GARDE PRE-CURL sur oss_url — affichage, nettoyage
-#    espaces/retours-ligne invisibles, refus si vide/sans https://,
-#    sans .zip final. E-A11 GARDE CONFIG BRIQUE PRECOCE.
-#    RELEVE MAJEUR herite de la v4.4 : le forcage LOCALVERSION
-#    calculait un delta perdant la chaine -android14-11 si suffixe
-#    partiel — CORRIGE en forcage DETERMINISTE (suffixe complet
-#    attendu MOINS noyau Makefile, pose d'un tenant, recontrole).
-#    E-A12 tabulations nettoyees dans les parseurs Makefile.
-#    E-A13 EXTRAVERSION affiche au log (etapes Verify + vermagic).
-#  v4.6 → v4.7 (RUN #8, 08/12 : MARCHE 10 GAGNEE pour la premiere
-#    fois — update 387 601/387 601 exact, tar mesure prefixe
-#    Kernel/, STRIP=1, overlay pose ; E-A10 a attrape TROIS
-#    ESPACES de tete dans oss_url EN DIRECT = cause du run #7
-#    finalement MESUREE ; garde config 46608 OK. Mort a l'etape
-#    suivante) :
-#    E-A14 RELEVE DU GARDIEN, faute heritee de la v4.4, jamais
-#    atteinte par les runs puisque aucun n'avait passe la marche
-#    10, et ratee par 4 rondes d'audit (confusion parent-overlay
-#    / parent-module) : COMMON valait dirname-du-kernel_platform
-#    PLUS common (oss/inner-0/common) — un niveau de trop. Le
-#    message vivait deja, masque, dans les cascades des runs
-#    #5 a #7. CORRIGE : COMMON = KP/common, le vrai chemin.
-#    Garde d'existence ajoutee sur common (listing du
-#    kernel_platform choisi si absent) : l'inconnu "common existe
-#    dans la base EZIF ?" reste non mesure — sa sonde l'attrapera.
-#  v4.7-bis (AUDIT BOUCLE ronde 5, microscope — releve
-#    MICROSCOPIQUE, robustesse) :
-#    E-A10+ le nettoyage de la garde pre-curl enleve desormais AUSSI
-#    la TABULATION (tr -d ' \t\r\n' au lieu de ' \r\n') — une URL
-#    collee avec tabulation de tete etait refusee bruyamment (bien)
-#    mais autant la nettoyer comme les espaces ; zero effet de bord
-#    (aucune tabulation legitime dans une URL de Release).
+#  v4.4 → v4.5 (RUN #5 : mort etape 10, cause mesuree = enveloppe
+#    EZJ1 absente de la racine) : E-A8 ZERO ASTERISQUE ASCII dans
+#    tout le fichier (preuves : diffs de3fd2c et 0e88fc5) ;
+#    Makefile par grep/cut, case vermagic par expansion, motifs
+#    tar.gz par grep d'extension. E-A9 update EZJ1 par URL FIXE
+#    (asset ezj1-update.zip de la Release samsung-base) + GARDE DE
+#    TAILLE 387 601 executee par la CI.
+#  v4.5 → v4.6 (AUDIT BOUCLES du 08/12, avant commit) : E-A10 GARDE
+#    PRE-CURL sur oss_url (affichage, nettoyage, refus si vide ou
+#    malformee — cause du run #7). E-A11 GARDE CONFIG BRIQUE
+#    PRECOCE. RELEVE MAJEUR herite de la v4.4 : le forcage
+#    LOCALVERSION perdait la chaine -android14-11 si suffixe
+#    partiel — CORRIGE en forcage DETERMINISTE. E-A12 tabulations
+#    nettoyees dans les parseurs Makefile. E-A13 EXTRAVERSION
+#    affiche au log.
+#  v4.6 → v4.7 (RUN #8 : MARCHE 10 GAGNEE — update 387601/387601
+#    exact, tar prefixe Kernel/ mesure, STRIP=1, overlay pose ;
+#    E-A10 a attrape TROIS ESPACES dans oss_url = cause du run #7
+#    MESUREE ; garde config 46608 OK. Mort au pointer COMMON) :
+#    E-A14 RELEVE DU GARDIEN, faute heritee de la v4.4, ratee par
+#    4 rondes (confusion parent-overlay/parent-module) : COMMON
+#    valait un niveau de trop. CORRIGE : COMMON = KP/common.
+#    Garde d'existence ajoutee sur common. E-A10+ tabulation
+#    enlevee aussi dans le nettoyage pre-curl (ronde 5).
+#  v4.7 → v4.8 (RUN #9, 08/12 : LE PLUS GRAND RUN DE L'HISTOIRE —
+#    marches 1 a 10 gagnees, common TROUVE, 6.1.162 VERIFIE,
+#    EXTRAVERSION vide confirme, mt76 LISTE dans l'arbre,
+#    compilation DEMARREE, olddefconfig passe, .config ecrit,
+#    MODVERSIONS=y, MODULE_COMPRESS_NONE=y, BTF off. Mort a
+#    l'etape vermagic — DEUX problemes mesures, un mystere
+#    demasque par la meme occasion) :
+#    E-A15 RELEVE : make kernelrelease encadre sa reponse des
+#    lignes "Entering/Leaving directory" — la variable capturait
+#    bruit + reponse, comparaison a la chaine attendue vouee a
+#    l'echec MEME SI la reponse etait juste. CORRIGE : extraction
+#    robuste — la ligne qui COMMENCE PAR UN CHIFFRE, le bruit
+#    rejete, garde si vide.
+#    MYSTERE MESURE, NON RESOLU A DISTANCE [S2] : la reponse reelle
+#    lue dans le bruit = "6.1.162+" — le suffixe pose
+#    (-android14-11-34343818-abS928BXXS6EZJ1) n'apparait NULLE
+#    PART et un "+" inconnu s'y accroche (origine non mesuree :
+#    fichier localversion vendored ? .scmversion ? jamais devine).
+#    TROUVAILLE DEMASQUEE : le grep final n'a montre AUCUNE ligne
+#    CFG80211/MAC80211/MT76 dans out/.config alors que le telephone
+#    en charge forcement (cfg80211.ko/mac80211.ko mesures en
+#    system_dlkm a l'ere Phase 0) — ou la pose a echoue
+#    silencieusement, ou olddefconfig les a fait TOMBER par
+#    dependances : si la chaine manque, la compilation travaillerait
+#    des heures pour rien.
+#    CONSEQUENCE — RUN #10 = MARCHE DE MESURE, pas de magie sur
+#    hypothese [AP-15] : sondes partout — chaine wifi lue BRUTE
+#    dans la config brique AVANT retouche, relue APRES olddefconfig
+#    (y compris les "# CONFIG_X is not set"), lue dans auto.conf
+#    (ce que le build utilise reellement) ; LOCALVERSION affiche
+#    import / apres pose / dans auto.conf ; fichiers localversion
+#    et .scmversion listes et affiches ; kernelrelease capture en
+#    version PRISTINE puis APRES forage, les deux par extraction
+#    robuste. Le log suivant tranche TOUT sur mesures.
 #
 # Forge la pile mt76x2u (Alfa AWUS036ACM / MT7612U) contre la source
 # SAMSUNG EZIF-base + update EZJ1, avec la CONFIG REELLE de la brique.
@@ -166,11 +179,11 @@ jobs:
           clang/bin/clang --version
 
       # ── Base EZIF par oss_url, lien mort DETECTE [F-5] ──────────
-      #    E-A10 [v4.6, E-A10+ v4.7-bis] : garde pre-curl — affichage
-      #    de l'URL recue, nettoyage espaces/TABULATIONS/retours-ligne
-      #    invisibles, refus net si vide, sans https://, ou sans .zip
-      #    final. PREUVE VIVANTE au run #8 : trois espaces de tete
-      #    attrapes et nettoyes.
+      #    E-A10 [v4.6/v4.7] : garde pre-curl — affichage de l'URL
+      #    recue, nettoyage espaces/TABULATIONS/retours-ligne
+      #    invisibles, refus net si vide, sans https://, ou sans
+      #    .zip final. PREUVE VIVANTE aux runs #8 et #9 : trois
+      #    espaces de tete attrapes et nettoyes a chaque fois.
       - name: Download base EZIF
         run: |
           echo "oss_url recue = [$OSS_URL]"
@@ -267,14 +280,11 @@ jobs:
           echo "kernel_platform choisi : $KP"
           echo "KP_PARENT=$(dirname "$KP")" >> "$GITHUB_ENV"
           # E-A14 [v4.7] : COMMON vit DANS le kernel_platform choisi
-          # (releve du run #8 : dirname-plus-common enlevait un
-          # niveau de trop — faute heritee de la v4.4).
           echo "COMMON=$KP/common" >> "$GITHUB_ENV"
 
       # ── E-A9 [v4.5] : update EZJ1 par URL FIXE de la Release ──
       #    samsung-base + GARDE DE TAILLE 387 601 par la CI —
-      #    aucune dependance au checkout, aucune etoile. GAGNE au
-      #    run #8 (premiere fois) : 387601/387601 exact, tar
+      #    GAGNE aux runs #8 et #9 : 387601/387601 exact, tar
       #    prefixe Kernel/ mesure, STRIP=1, overlay sur KP_PARENT.
       - name: Apply update EZJ1 (URL fixe + garde de taille)
         run: |
@@ -323,9 +333,7 @@ jobs:
           rm -rf upd
 
       # ── Controle scelle : 6.1.162 APRES update ──────────────────
-      #    E-A14 [v4.7] : garde d'existence sur common — l'inconnu
-      #    "common existe-t-il dans la base EZIF ?" reste non
-      #    mesure ; s'il manque, le refus affiche le listing.
+      #    GAGNE au run #9 : 6.1.162 EXACT, EXTRAVERSION vide.
       - name: Verify 6.1.162 after update
         run: |
           if [ ! -d "$COMMON" ]; then
@@ -355,12 +363,18 @@ jobs:
           ls "$COMMON/drivers/net/wireless/mediatek/mt76" | head -20
 
       # ── Config REELLE de la brique, pas un defconfig ────────────
-      - name: Configure (config brique importee)
+      #    v4.8 : la chaine wifi est SONDEE a chaque etape — le run
+      #    #9 n'a montre AUCUNE ligne CFG80211/MAC80211/MT76 dans
+      #    out/.config : pose ratee ou chute par olddefconfig, le
+      #    log suivant dira lequel, mesures en main.
+      - name: Configure (config brique importee + sondes chaine wifi)
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           cd "$COMMON"
           mkdir -p out
           zcat "$GITHUB_WORKSPACE/config-e3q.txt.gz" > out/.config
+          echo "--- SONDE : chaine wifi dans la config BRIQUE BRUTE (import) ---"
+          zcat "$GITHUB_WORKSPACE/config-e3q.txt.gz" | grep -E '^(# )?CONFIG_(CFG80211|MAC80211|WLAN|WIRELESS|MT76)' || echo "AUCUNE ligne wifi dans la config brique importee"
           ./scripts/config --file out/.config -d LOCALVERSION_AUTO
           # E-A4 : JAMAIS de modules compresses — sinon .ko.gz silencieux
           # et collecte faussement vide (piege system_dlkm compresse)
@@ -369,26 +383,57 @@ jobs:
           # dependance fragile pahole/resolve_btfids
           ./scripts/config --file out/.config -d DEBUG_INFO_BTF
           # pile mt76x2u absente du config brique — ajoutee ici
+          echo "--- SONDE : out/.config JUSTE APRES les scripts/config (AVANT olddefconfig) ---"
+          grep -E '^(# )?CONFIG_(CFG80211|MAC80211|WLAN_VENDOR_MEDIATEK|MT76)' out/.config || echo "AUCUNE ligne posee — scripts/config silencieux ou raté"
           ./scripts/config --file out/.config -e WLAN_VENDOR_MEDIATEK \
             -m MT76_CORE -m MT76_USB -m MT76x02_LIB -m MT76x02_USB \
             -m MT76x2_COMMON -m MT76x2U
+          echo "--- SONDE : out/.config APRES pose MT76 (AVANT olddefconfig) ---"
+          grep -E '^(# )?CONFIG_(WLAN_VENDOR_MEDIATEK|MT76)' out/.config || echo "AUCUNE ligne MT76 posee — scripts/config n'a pas ecrit"
           make LLVM=1 ARCH=arm64 O=out olddefconfig
           echo "--- valeurs cles ---"
           grep -E "CONFIG_(MODVERSIONS=|MODULE_UNLOAD=|SMP=|PREEMPT=|CFG80211=|MAC80211=|MT76|MODULE_COMPRESS|DEBUG_INFO_BTF)" out/.config || true
+          echo "--- SONDE : chaine wifi APRES olddefconfig (out/.config) ---"
+          grep -E '^(# )?CONFIG_(CFG80211|MAC80211|WLAN|WIRELESS|MT76)' out/.config || echo "AUCUNE ligne wifi APRES olddefconfig — CHUTE CONFIRMEE par dependances"
+          echo "--- SONDE : chaine wifi dans auto.conf (ce que le build UTILISE) ---"
+          grep -E '^(# )?CONFIG_(CFG80211|MAC80211|WLAN|WIRELESS|MT76)' out/include/config/auto.conf 2>/dev/null || echo "auto.conf absent ou sans ligne wifi"
           if ! grep -q "^CONFIG_MODVERSIONS=y" out/.config; then
             echo "::error::CONFIG_MODVERSIONS disparu — la config importee est-elle la bonne ?"
             exit 1
           fi
 
-      # ── Vermagic exact [E-2/F-1] — v4.6 DETERMINISTE :
-      #    suffixe complet "attendu MOINS noyau Makefile", pose
-      #    d'un tenant, puis recontrole. Zero hypothese.
-      #    E-A12/E-A13 : tabulations nettoyees + EXTRAVERSION
-      #    affiche avant forage.
-      - name: Force vermagic exact (deterministe)
+      # ── Vermagic exact — v4.8 : DETERMINISTE + extraction robuste
+      #    E-A15 + sondes. Mystere du run #9 a trancher par le log :
+      #    reponse "6.1.162+" lue dans le bruit, suffixe pose
+      #    n'apparaissant nulle part. Le log suivant affichera :
+      #    LOCALVERSION import / apres pose / dans auto.conf, les
+      #    fichiers localversion et .scmversion, kernelrelease
+      #    PRISTINE puis APRES forage — les deux par extraction
+      #    robuste (ligne commencant par un chiffre, bruit rejete).
+      - name: Force vermagic exact (deterministe + sondes)
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           cd "$COMMON"
+          echo "=== SONDES VERMAGIC — etat avant forage ==="
+          echo "--- CONFIG_LOCALVERSION import ---"
+          grep 'CONFIG_LOCALVERSION' out/.config || echo "CONFIG_LOCALVERSION absent du .config importe"
+          echo "--- kernelrelease PRISTINE (extraction robuste) ---"
+          RP=$(make LLVM=1 ARCH=arm64 O=out kernelrelease 2>/dev/null | grep -m1 '^[0-9]')
+          echo "kernelrelease pristine = [$RP]"
+          if [ -z "$RP" ]; then
+            echo "::warning::kernelrelease pristine illisible — reponse muette ou erreur, voir ci-dessus."
+          fi
+          echo "--- fichiers localversion / scmversion de l'arbre ---"
+          LVFILES=$(find . -maxdepth 3 -type f | grep -E 'localversion|scmversion' || true)
+          if [ -n "$LVFILES" ]; then
+            for F in $LVFILES; do
+              echo "== $F =="
+              cat "$F"
+            done
+          else
+            echo "aucun fichier localversion/scmversion dans l'arbre source"
+          fi
+          echo "=== forage deterministe ==="
           V=$(grep -m1 '^VERSION' Makefile | cut -d'=' -f2 | tr -d ' \t')
           P=$(grep -m1 '^PATCHLEVEL' Makefile | cut -d'=' -f2 | tr -d ' \t')
           S=$(grep -m1 '^SUBLEVEL' Makefile | cut -d'=' -f2 | tr -d ' \t')
@@ -405,14 +450,23 @@ jobs:
             exit 1
           fi
           ./scripts/config --file out/.config --set-str LOCALVERSION "$TAIL"
+          echo "--- SONDE : CONFIG_LOCALVERSION JUSTE APRES pose ---"
+          grep 'CONFIG_LOCALVERSION' out/.config || echo "CONFIG_LOCALVERSION TOUJOURS ABSENT apres pose — scripts/config n'a pas ecrit, releve majeur"
           make LLVM=1 ARCH=arm64 O=out olddefconfig
-          REL=$(make LLVM=1 ARCH=arm64 O=out kernelrelease)
+          echo "--- SONDE : CONFIG_LOCALVERSION APRES olddefconfig ---"
+          grep 'CONFIG_LOCALVERSION' out/.config || echo "CONFIG_LOCALVERSION dispara apres olddefconfig — releve majeur"
+          echo "--- SONDE : CONFIG_LOCALVERSION dans auto.conf ---"
+          grep 'CONFIG_LOCALVERSION' out/include/config/auto.conf 2>/dev/null || echo "absent de auto.conf"
+          REL=$(make LLVM=1 ARCH=arm64 O=out kernelrelease 2>/dev/null | grep -m1 '^[0-9]')
           echo "kernelrelease apres forage = [$REL]"
-          if [ "$REL" != "$EXPECTED_RELEASE" ]; then
-            echo "::error::impossible d'obtenir $EXPECTED_RELEASE (obtenu : $REL) — verifier EXTRAVERSION affiche ci-dessus."
+          if [ -z "$REL" ]; then
+            echo "::error::kernelrelease illisible apres forage — reponse muette ou erreur, relire les sondes ci-dessus."
             exit 1
           fi
-          grep "CONFIG_LOCALVERSION" out/.config
+          if [ "$REL" != "$EXPECTED_RELEASE" ]; then
+            echo "::error::impossible d'obtenir $EXPECTED_RELEASE (obtenu : $REL) — relire TOUTES les sondes ci-dessus : la cause y est visible."
+            exit 1
+          fi
           echo "VERMAGIC_RELEASE=$EXPECTED_RELEASE" >> "$GITHUB_ENV"
 
       - name: modules_prepare
