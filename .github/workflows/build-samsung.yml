@@ -1,7 +1,7 @@
 name: Build Wi-Fi modules (Samsung source EZJ1)
 
 # ═══════════════════════════════════════════════════════════════════
-# build-samsung.yml · v4.5 · 06/12/2026 · PORTE 2 du plan Wifi Forge
+# build-samsung.yml · v4.6 · 08/12/2026 · PORTE 2 du plan Wifi Forge
 # Changelog :
 #  v4.0 → v4.1 : URL clang reparee (prefixe "clang-" double) — faute
 #    du run 1 tracee [S2] ; verifiee contre googlesource.
@@ -22,7 +22,7 @@ name: Build Wi-Fi modules (Samsung source EZJ1)
 #    diffs de3fd2c et 0e88fc5) ; Makefile parse par grep/cut,
 #    strip-components par awk sans etoile, case vermagic remplace
 #    par expansion, motifs tar.gz par grep d'extension.
-#    E-A9 l'update EZJ1 ne depend PLUS du depot (enveloppe deposee
+#    E-A9 l'update EZJ1 ne depende PLUS du depot (enveloppe deposee
 #    au depot puis disparue sans commit de suppression — trou
 #    declare) : il est telecharge par URL FIXE depuis l'asset
 #    ezj1-update.zip de la Release samsung-base, avec GARDE DE
@@ -30,8 +30,36 @@ name: Build Wi-Fi modules (Samsung source EZJ1)
 #    checkout ni au glob.
 #    Releve avant premier commit [S2] : la premiere ecriture de la
 #    v4.5 avait garde le parsage Makefile par awk (trois etoiles) —
-#    remplace par grep/cut lors de l'audit boucle du 06/12 ; le
-#    fichier livre ci-dessous en est exempt, compte fait.
+#    remplace par grep/cut lors de l'audit boucle du 06/12.
+#  v4.5 → v4.6 (AUDIT BOUCLES du 08/12, avant commit — releves
+#    tracees [S2]) :
+#    E-A10 GARDE PRE-CURL sur oss_url (cause du run #7, blindee) :
+#    la CI affiche l'URL recue, nettoie espaces/retours-ligne
+#    invisibles colles avec, et refuse de partir si le champ est
+#    vide, ne commence pas par https:// ou ne finit pas par .zip —
+#    le piege #:~:text= est piege aussi.
+#    E-A11 GARDE CONFIG BRIQUE PRECOCE : verification immediate de
+#    config-e3q.txt.gz apres le checkout — motivee par le precedent
+#    de l'enveloppe disparue sans commit de suppression.
+#    RELEVE MAJEUR herite de la v4.4, jamais atteinte par les runs :
+#    le forcage LOCALVERSION calculait "attendu MOINS kernelrelease
+#    sonde" puis REMPLACCAIT le LOCALVERSION par ce delta — un
+#    suffixe partiel dans la config brique produisait un vermagic
+#    faux apres des heures de compilation. CORRIGE : forcage
+#    DETERMINISTE — suffixe complet "attendu MOINS noyau Makefile",
+#    pose d'un seul tenant, kernelrelease recontrole, stop net sinon.
+#  v4.6-bis (RE-AUDIT du 08/12, ronde supplementaire — releves
+#    LATENTS, lignes jamais executees par un run) :
+#    E-A12 les parseurs Makefile (VERSION/PATCHLEVEL/SUBLEVEL)
+#    nettoyent desormais TABULATIONS en plus des espaces (tr -d
+#    ' \t') — le Makefile Samsung n'a jamais ete mesure ; une
+#    tabulation aurait rendu les controles opaques.
+#    E-A13 EXTRAVERSION affiche au log (etapes Verify-6.1.162 et
+#    vermagic) — si Samsung porte un EXTRAVERSION non vide, le
+#    suffixe force doublerait et le refus serait bruyant mais
+#    opaque ; desormais la cause est LISIBLE a la premiere seconde.
+#    Pas d'auto-soustraction : jamais de code sur une hypothese non
+#    mesuree — la visibilite suffit, l'iteration tranchera.
 #
 # Forge la pile mt76x2u (Alfa AWUS036ACM / MT7612U) contre la source
 # SAMSUNG EZIF-base + update EZJ1, avec la CONFIG REELLE de la brique.
@@ -70,6 +98,20 @@ jobs:
     steps:
       - name: Checkout repo (config brique)
         uses: actions/checkout@v4
+
+      # ── E-A11 [v4.6] : garde precoce — le precedent de
+      #    l'enveloppe disparue impose de verifier la config AVANT
+      #    de depenser une seule minute de CI.
+      - name: Guard config brique
+        run: |
+          if [ ! -f config-e3q.txt.gz ]; then
+            echo "::error::config-e3q.txt.gz ABSENT de la racine du depot — le re-deposer (Upload files), jamais improviser de substitut."
+            find . -maxdepth 1 -type f | head -20
+            exit 1
+          fi
+          echo "config brique presente :"
+          ls -la config-e3q.txt.gz
+          echo "(attendu 46608 octets — mesure brique du 06/12)"
 
       - name: Free disk space
         run: |
@@ -124,13 +166,32 @@ jobs:
           clang/bin/clang --version
 
       # ── Base EZIF par oss_url, lien mort DETECTE [F-5] ──────────
+      #    E-A10 [v4.6] : garde pre-curl — affichage de l'URL recue,
+      #    nettoyage des espaces/retours-ligne invisibles, refus net
+      #    si vide, sans https://, ou sans .zip final (cause du run
+      #    #7 et piege #:~:text=, blindees ici).
       - name: Download base EZIF
         run: |
+          echo "oss_url recue = [$OSS_URL]"
+          CLEAN=$(printf '%s' "$OSS_URL" | tr -d ' \r\n')
+          if [ -z "$CLEAN" ]; then
+            echo "::error::oss_url est VIDE — au lancement, colle l'URL complete du zip de base dans le champ."
+            exit 1
+          fi
+          if ! printf '%s' "$CLEAN" | grep -q '^https://'; then
+            echo "::error::oss_url malformee (ne commence pas par https://) — recollee proprement."
+            exit 1
+          fi
+          if ! printf '%s' "$CLEAN" | grep -q '\.zip$'; then
+            echo "::error::oss_url ne finit pas par .zip — URL attendue : le zip de la Release samsung-base."
+            exit 1
+          fi
+          echo "oss_url nettoyee = [$CLEAN]"
           ok=0
           for try in 1 2 3; do
             echo "telechargement base, essai $try ..."
             rm -f base.zip
-            if curl -fsSL --retry 3 --retry-delay 5 --http1.1 "$OSS_URL" -o base.zip; then
+            if curl -fsSL --retry 3 --retry-delay 5 --http1.1 "$CLEAN" -o base.zip; then
               ok=1; break
             fi
             sleep 5
@@ -260,13 +321,19 @@ jobs:
       # ── Controle scelle : 6.1.162 APRES update ──────────────────
       #    E-A8 : Makefile parse par grep/cut [releve : l'awk de la
       #    v4.4 portait trois etoiles — remplace, trace ci-dessus].
+      #    E-A12 : nettoyage des TABULATIONS en plus des espaces.
+      #    E-A13 : EXTRAVERSION affiche — s'il est non vide, le
+      #    forcage vermagic doublerait le suffixe ; la cause sera
+      #    LISIBLE ici des la premiere seconde.
       - name: Verify 6.1.162 after update
         run: |
           cd "$COMMON"
-          V=$(grep -m1 '^VERSION' Makefile | cut -d'=' -f2 | tr -d ' ')
-          P=$(grep -m1 '^PATCHLEVEL' Makefile | cut -d'=' -f2 | tr -d ' ')
-          S=$(grep -m1 '^SUBLEVEL' Makefile | cut -d'=' -f2 | tr -d ' ')
+          V=$(grep -m1 '^VERSION' Makefile | cut -d'=' -f2 | tr -d ' \t')
+          P=$(grep -m1 '^PATCHLEVEL' Makefile | cut -d'=' -f2 | tr -d ' \t')
+          S=$(grep -m1 '^SUBLEVEL' Makefile | cut -d'=' -f2 | tr -d ' \t')
+          EXT=$(grep -m1 '^EXTRAVERSION' Makefile | cut -d'=' -f2 | tr -d ' \t')
           echo "VERSION apres update = $V.$P.$S"
+          echo "EXTRAVERSION = [$EXT] (vide attendu — sinon le forcage vermagic devra en tenir compte)"
           if [ "$V.$P.$S" != "6.1.162" ]; then
             echo "::error::attendu 6.1.162, obtenu $V.$P.$S — base/update mal appariees."
             exit 1
@@ -307,25 +374,42 @@ jobs:
             exit 1
           fi
 
-      # ── Vermagic exact [E-2/F-1] : sonde puis forcage ───────────
-      - name: Force vermagic exact
+      # ── Vermagic exact [E-2/F-1] — v4.6 REECRIT DETERMINISTE :
+      #    releve du 08/12 : l'ancien delta "attendu MOINS sonde"
+      #    perdait la chaine -android14-11 si le config brique
+      #    portait un suffixe partiel. Desormais : le suffixe est la
+      #    chaine COMPLETE "attendu MOINS noyau version Makefile",
+      #    posee d'un tenant, puis recontrole. Zero hypothese.
+      #    E-A12/E-A13 : tabulations nettoyees + EXTRAVERSION
+      #    affiche avant forage.
+      - name: Force vermagic exact (deterministe)
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           cd "$COMMON"
-          REL=$(make LLVM=1 ARCH=arm64 O=out kernelrelease)
-          echo "kernelrelease sans forage = [$REL]"
-          if [ "$REL" != "$EXPECTED_RELEASE" ]; then
-            SUFFIX="${EXPECTED_RELEASE#"$REL"}"
-            echo "suffixe manquant = [$SUFFIX]"
-            ./scripts/config --file out/.config --set-str LOCALVERSION "$SUFFIX"
-            make LLVM=1 ARCH=arm64 O=out olddefconfig
-            REL2=$(make LLVM=1 ARCH=arm64 O=out kernelrelease)
-            echo "kernelrelease apres forage = [$REL2]"
-            if [ "$REL2" != "$EXPECTED_RELEASE" ]; then
-              echo "::error::impossible d'obtenir $EXPECTED_RELEASE (obtenu : $REL2)"
-              exit 1
-            fi
+          V=$(grep -m1 '^VERSION' Makefile | cut -d'=' -f2 | tr -d ' \t')
+          P=$(grep -m1 '^PATCHLEVEL' Makefile | cut -d'=' -f2 | tr -d ' \t')
+          S=$(grep -m1 '^SUBLEVEL' Makefile | cut -d'=' -f2 | tr -d ' \t')
+          EXT=$(grep -m1 '^EXTRAVERSION' Makefile | cut -d'=' -f2 | tr -d ' \t')
+          CORE="$V.$P.$S"
+          echo "noyau Makefile = [$CORE] — EXTRAVERSION = [$EXT]"
+          if [ -n "$EXT" ]; then
+            echo "::warning::EXTRAVERSION NON VIDE — le suffixe force sera AJOUTE a ce qui existe deja ; si kernelrelease devait doubler, le recontrole ci-dessous l'arretera net."
           fi
+          TAIL="${EXPECTED_RELEASE#"$CORE"}"
+          echo "suffixe complet a poser = [$TAIL]"
+          if [ -z "$TAIL" ]; then
+            echo "::error::EXPECTED_RELEASE ne commence pas par $CORE — chaine et Makefile desynchronises."
+            exit 1
+          fi
+          ./scripts/config --file out/.config --set-str LOCALVERSION "$TAIL"
+          make LLVM=1 ARCH=arm64 O=out olddefconfig
+          REL=$(make LLVM=1 ARCH=arm64 O=out kernelrelease)
+          echo "kernelrelease apres forage = [$REL]"
+          if [ "$REL" != "$EXPECTED_RELEASE" ]; then
+            echo "::error::impossible d'obtenir $EXPECTED_RELEASE (obtenu : $REL) — verifier EXTRAVERSION affiche ci-dessus."
+            exit 1
+          fi
+          grep "CONFIG_LOCALVERSION" out/.config
           echo "VERMAGIC_RELEASE=$EXPECTED_RELEASE" >> "$GITHUB_ENV"
 
       - name: modules_prepare
