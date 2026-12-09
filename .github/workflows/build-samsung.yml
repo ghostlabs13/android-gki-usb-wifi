@@ -1,83 +1,74 @@
 name: Build Wi-Fi modules (Samsung source EZJ1)
 
 # ═══════════════════════════════════════════════════════════════════
-# build-samsung.yml · v4.8 · 08/12/2026 · PORTE 2 du plan Wifi Forge
+# build-samsung.yml · v4.9 rev 2 · 09/12/2026 · PORTE 2 du plan Wifi Forge
 # Changelog :
-#  v4.0 → v4.1 : URL clang reparee (prefixe "clang-" double) — faute
-#    du run 1 tracee [S2] ; verifiee contre googlesource.
-#  v4.1 → v4.2 : E-A1 tar interieur gere ; E-A2 kernel_platform
-#    ambigu → candidats comptes+affiches.
-#  v4.2 → v4.3 : E-A3 swap 24G ; E-A4 -d MODULE_COMPRESS ;
-#    E-A5 -d DEBUG_INFO_BTF.
-#  v4.3 → v4.4 (MESURE BRIQUE 06/12, unzip -l) : la base contient
-#    EXACTEMENT 4 fichiers — Kernel.tar.gz (641 912 477 o) +
-#    Platform.tar.gz (42 479 022 o) + README_Kernel.txt (3 636 o) +
-#    README_Platform.txt (2 148 o). E-A6 : TOUS les tar.gz extraits,
-#    un par tiroir oss/inner-N, zero filtre de nom. E-A7 : fichiers
-#    ET dossiers listes ; READMEs officiels cat dans le log.
-#  v4.4 → v4.5 (RUN #5 : mort etape 10, cause mesuree = enveloppe
-#    EZJ1 absente de la racine) : E-A8 ZERO ASTERISQUE ASCII dans
-#    tout le fichier (preuves : diffs de3fd2c et 0e88fc5) ;
-#    Makefile par grep/cut, case vermagic par expansion, motifs
-#    tar.gz par grep d'extension. E-A9 update EZJ1 par URL FIXE
-#    (asset ezj1-update.zip de la Release samsung-base) + GARDE DE
-#    TAILLE 387 601 executee par la CI.
-#  v4.5 → v4.6 (AUDIT BOUCLES du 08/12, avant commit) : E-A10 GARDE
-#    PRE-CURL sur oss_url (affichage, nettoyage, refus si vide ou
-#    malformee — cause du run #7). E-A11 GARDE CONFIG BRIQUE
-#    PRECOCE. RELEVE MAJEUR herite de la v4.4 : le forcage
-#    LOCALVERSION perdait la chaine -android14-11 si suffixe
-#    partiel — CORRIGE en forcage DETERMINISTE. E-A12 tabulations
-#    nettoyees dans les parseurs Makefile. E-A13 EXTRAVERSION
-#    affiche au log.
-#  v4.6 → v4.7 (RUN #8 : MARCHE 10 GAGNEE — update 387601/387601
-#    exact, tar prefixe Kernel/ mesure, STRIP=1, overlay pose ;
-#    E-A10 a attrape TROIS ESPACES dans oss_url = cause du run #7
-#    MESUREE ; garde config 46608 OK. Mort au pointer COMMON) :
-#    E-A14 RELEVE DU GARDIEN, faute heritee de la v4.4, ratee par
-#    4 rondes (confusion parent-overlay/parent-module) : COMMON
-#    valait un niveau de trop. CORRIGE : COMMON = KP/common.
-#    Garde d'existence ajoutee sur common. E-A10+ tabulation
-#    enlevee aussi dans le nettoyage pre-curl (ronde 5).
-#  v4.7 → v4.8 (RUN #9, 08/12 : LE PLUS GRAND RUN DE L'HISTOIRE —
-#    marches 1 a 10 gagnees, common TROUVE, 6.1.162 VERIFIE,
-#    EXTRAVERSION vide confirme, mt76 LISTE dans l'arbre,
-#    compilation DEMARREE, olddefconfig passe, .config ecrit,
-#    MODVERSIONS=y, MODULE_COMPRESS_NONE=y, BTF off. Mort a
-#    l'etape vermagic — DEUX problemes mesures, un mystere
-#    demasque par la meme occasion) :
-#    E-A15 RELEVE : make kernelrelease encadre sa reponse des
-#    lignes "Entering/Leaving directory" — la variable capturait
-#    bruit + reponse, comparaison a la chaine attendue vouee a
-#    l'echec MEME SI la reponse etait juste. CORRIGE : extraction
-#    robuste — la ligne qui COMMENCE PAR UN CHIFFRE, le bruit
-#    rejete, garde si vide.
-#    MYSTERE MESURE, NON RESOLU A DISTANCE [S2] : la reponse reelle
-#    lue dans le bruit = "6.1.162+" — le suffixe pose
-#    (-android14-11-34343818-abS928BXXS6EZJ1) n'apparait NULLE
-#    PART et un "+" inconnu s'y accroche (origine non mesuree :
-#    fichier localversion vendored ? .scmversion ? jamais devine).
-#    TROUVAILLE DEMASQUEE : le grep final n'a montre AUCUNE ligne
-#    CFG80211/MAC80211/MT76 dans out/.config alors que le telephone
-#    en charge forcement (cfg80211.ko/mac80211.ko mesures en
-#    system_dlkm a l'ere Phase 0) — ou la pose a echoue
-#    silencieusement, ou olddefconfig les a fait TOMBER par
-#    dependances : si la chaine manque, la compilation travaillerait
-#    des heures pour rien.
-#    CONSEQUENCE — RUN #10 = MARCHE DE MESURE, pas de magie sur
-#    hypothese [AP-15] : sondes partout — chaine wifi lue BRUTE
-#    dans la config brique AVANT retouche, relue APRES olddefconfig
-#    (y compris les "# CONFIG_X is not set"), lue dans auto.conf
-#    (ce que le build utilise reellement) ; LOCALVERSION affiche
-#    import / apres pose / dans auto.conf ; fichiers localversion
-#    et .scmversion listes et affiches ; kernelrelease capture en
-#    version PRISTINE puis APRES forage, les deux par extraction
-#    robuste. Le log suivant tranche TOUT sur mesures.
+#  (Historique v4.0 → v4.8 : voir le Reprise v2.1.5 — clang, tar
+#   interieurs, swap, zero asterisque, update par URL fixe, garde
+#   pre-curl, COMMON=$KP/common, extraction kernelrelease robuste.)
+#  v4.8 → v4.9 (RUN #11 : la v4.8 a été REJOUÉE — commit 1cacb2f lu
+#    dans le log, preuve git — car la v4.9 n'avait jamais été posée
+#    au fork. Les trois causes mesurées au run #10 se sont donc
+#    reproduites à l'identique, chacune CONFIRMÉE par les sondes) :
+#    E-A16 : env LOCALVERSION: "" AU NIVEAU DU JOB. Parade écrite
+#      dans scripts/setlocalversion LUI-MÊME, relu au run #11 :
+#      si la variable LOCALVERSION existe (même vide), le « + »
+#      n'est JAMAIS apposé. Preuve run #11 : kernelrelease =
+#      6.1.162+ car l'env du job ne portait pas LOCALVERSION.
+#    E-A17 : RÉORDONNANCEMENT Configure — TOUT est posé AVANT le
+#      SEUL olddefconfig : import config → scripts/config (LOCAL-
+#      VERSION_AUTO off, MODULE_COMPRESS off, BTF off, CFG80211 en
+#      module, MAC80211 en module, MEDIATEK on, pile MT76 en
+#      modules, LOCALVERSION = suffixe vermagic) → UN olddefconfig
+#      (auto.conf NEUF contenant TOUT — cause ② tuée par
+#      construction) → sondes conservées (import / après pose /
+#      après olddefconfig / auto.conf) → garde MODVERSIONS=y →
+#      kernelrelease par extraction robuste DANS Configure, comparé
+#      à EXPECTED_RELEASE, STOP NET sinon. L'étape « Force vermagic
+#      exact » DISPARAÎT (absorbée) — plus JAMAIS deux olddefconfig.
+#      Preuves run #11 : sonde .config après pose = suffixe PRÉSENT,
+#      sonde auto.conf = suffixe VIDE (« No change to .config » au
+#      second olddefconfig), sonde après olddefconfig = six MT76
+#      DISPARUS avec CFG80211 not set. Causes ① ② ③ closes par
+#      construction, pas par hypothèse [S2].
+#  AUDIT BOUCLE v4.9 (09/12/2026, passes caractère par caractère) :
+#    A-C1 : CFG80211 forcé en MODULE (-m), pas intégré (-e).
+#      Motivation mécanique [S2] : en build partiel sans vmlinux.o,
+#      seuls modpost sur les .ko gravent les CRC dans Module.symvers
+#      — un CFG80211 intégré n'y dépose JAMAIS ses CRC, et mt76.ko
+#      ne recevrait pas sa table __versions. Preuve vivante : le
+#      run #1, seule forge verte de l'histoire, livrait 8 .ko dont
+#      cfg80211 + mac80211 (comptage B-3 du 06/12) — la stack
+#      construite en modules. Doctrine inchangée : les .ko wifi
+#      forgés ne sont JAMAIS livrés.
+#    A-C2 + A-C3 : deux coquilles de commentaires réparées (aucun
+#      effet sur l'exécution). Passe zéro-asterisque : AUCUN * dans
+#      le fichier. Code non-E-A16/E-A17 identique à la v4.8 éprouvée.
+#  v4.9 → v4.9 rev 2 (AUDIT BOUCLE n°6 du 09/12/2026) :
+#    E-A18 : GARDE SUR MODULE.SYMVERS avant de compiler mt76.
+#      Le symbole ieee80211_alloc_hw_nm est CELUI qui a tué le run 1
+#      et la PORTE 1 (verbatim brique : « disagrees about version of
+#      symbol ieee80211_alloc_hw_nm (err -22) »). Si, après le build
+#      de la stack, Module.symvers est vide ou sans ce symbole à CRC
+#      NON NUL, mt76 travaillerait des heures pour rien : STOP NET,
+#      message explicite, itération d'une marche [S2]. Risque F2
+#      déclaré le même jour : un build partiel démarre symvers vide,
+#      les CRC cœur (usb, etc.) peuvent manquer — si E-A18 tire,
+#      contingence gravée v4.10 : build vmlinux complet sur la même
+#      recette → symvers complet → pile mt76 par-dessus.
+#      F1 déclaré (faible) : un select CFG80211 dans la config
+#      brique pourrait promouvoir CFG80211 m→y à l'olddefconfig —
+#      la SONDE 3 le montrera noir sur blanc, remède d'itération :
+#      repérer le sélecteur.
+#    Tout le reste du fichier est inchangé au caractère près.
 #
 # Forge la pile mt76x2u (Alfa AWUS036ACM / MT7612U) contre la source
 # SAMSUNG EZIF-base + update EZJ1, avec la CONFIG REELLE de la brique.
 # Doctrine : pile mt76 PAR-DESSUS cfg80211/mac80211 stock — les
-# cfg80211.ko et mac80211.ko forges ne sont JAMAIS livres.
+# cfg80211.ko et mac80211.ko forges ne sont JAMAIS livres. Ils ne
+# servent qu'à peupler Module.symvers (CRC des symboles importés
+# par mt76, ex. ieee80211_alloc_hw_nm). L'insmod restera le SEUL
+# juge des CRC sur la brique — risque mesuré, assumé.
 #
 # Entrees : oss_url = URL directe du zip de base
 #   SM-S928B_17_Opensource.zip (~671 Mo) — via Release GitHub
@@ -86,6 +77,8 @@ name: Build Wi-Fi modules (Samsung source EZJ1)
 #   ezj1-update.zip (update EZJ1, 387 601 o) vit en ASSET de la
 #   meme Release samsung-base.
 #
+# Discipline E-A8 : ZERO asterisque ASCII dans tout ce fichier —
+# le collage mobile les mange (preuves : diffs de3fd2c et 0e88fc5).
 # Ordre officiel Samsung (notice EZJ1) : base EZIF d'abord,
 # update EZJ1 par-dessus. Controle 6.1.162 APRES update.
 # ═══════════════════════════════════════════════════════════════════
@@ -108,13 +101,18 @@ jobs:
       CLANG_VER: "clang-r450784e"
       UPD_URL: "https://github.com/ghostlabs13/android-gki-usb-wifi/releases/download/samsung-base/ezj1-update.zip"
       UPD_SIZE: "387601"
+      # ── E-A16 [v4.9] : LA parade du « + », écrite dans
+      #    scripts/setlocalversion LUI-MÊME (relu au run #11) :
+      #    LOCALVERSION existante (même vide) → jamais de « + ».
+      #    Posée AU NIVEAU DU JOB pour que CHAQUE make la voie.
+      LOCALVERSION: ""
     steps:
       - name: Checkout repo (config brique)
         uses: actions/checkout@v4
 
-      # ── E-A11 [v4.6] : garde precoce — le precedent de
-      #    l'enveloppe disparue impose de verifier la config AVANT
-      #    de depenser une seule minute de CI.
+      # ── E-A11 : garde precoce — le precedent de l'enveloppe
+      #    disparue impose de verifier la config AVANT de depenser
+      #    une seule minute de CI.
       - name: Guard config brique
         run: |
           if [ ! -f config-e3q.txt.gz ]; then
@@ -179,11 +177,11 @@ jobs:
           clang/bin/clang --version
 
       # ── Base EZIF par oss_url, lien mort DETECTE [F-5] ──────────
-      #    E-A10 [v4.6/v4.7] : garde pre-curl — affichage de l'URL
-      #    recue, nettoyage espaces/TABULATIONS/retours-ligne
-      #    invisibles, refus net si vide, sans https://, ou sans
-      #    .zip final. PREUVE VIVANTE aux runs #8 et #9 : trois
-      #    espaces de tete attrapes et nettoyes a chaque fois.
+      #    E-A10 : garde pre-curl — affichage de l'URL recue,
+      #    nettoyage espaces/TABULATIONS/retours-ligne invisibles,
+      #    refus net si vide, sans https://, ou sans .zip final.
+      #    PREUVE VIVANTE aux runs #8 a #11 : espaces de tete
+      #    attrapes et nettoyes a chaque fois.
       - name: Download base EZIF
         run: |
           echo "oss_url recue = [$OSS_URL]"
@@ -237,9 +235,8 @@ jobs:
           done
           df -h
 
-      # ── E-A6 [v4.4] : extraire TOUS les tarballs interieurs ─────
-      #    E-A8 [v4.5] : selection par grep d'extension, pas -name
-      #    a etoile.
+      # ── E-A6 : extraire TOUS les tarballs interieurs ────────────
+      #    E-A8 : selection par grep d'extension, pas -name a etoile
       - name: Extract inner tarballs and locate kernel_platform
         run: |
           N=0
@@ -279,12 +276,12 @@ jobs:
           fi
           echo "kernel_platform choisi : $KP"
           echo "KP_PARENT=$(dirname "$KP")" >> "$GITHUB_ENV"
-          # E-A14 [v4.7] : COMMON vit DANS le kernel_platform choisi
+          # E-A14 : COMMON vit DANS le kernel_platform choisi
           echo "COMMON=$KP/common" >> "$GITHUB_ENV"
 
-      # ── E-A9 [v4.5] : update EZJ1 par URL FIXE de la Release ──
+      # ── E-A9 : update EZJ1 par URL FIXE de la Release ──────────
       #    samsung-base + GARDE DE TAILLE 387 601 par la CI —
-      #    GAGNE aux runs #8 et #9 : 387601/387601 exact, tar
+      #    GAGNE aux runs #8 a #11 : 387601/387601 exact, tar
       #    prefixe Kernel/ mesure, STRIP=1, overlay sur KP_PARENT.
       - name: Apply update EZJ1 (URL fixe + garde de taille)
         run: |
@@ -333,7 +330,7 @@ jobs:
           rm -rf upd
 
       # ── Controle scelle : 6.1.162 APRES update ──────────────────
-      #    GAGNE au run #9 : 6.1.162 EXACT, EXTRAVERSION vide.
+      #    GAGNE aux runs #9 a #11 : 6.1.162 EXACT, EXTRAVERSION vide.
       - name: Verify 6.1.162 after update
         run: |
           if [ ! -d "$COMMON" ]; then
@@ -362,112 +359,77 @@ jobs:
           fi
           ls "$COMMON/drivers/net/wireless/mediatek/mt76" | head -20
 
-      # ── Config REELLE de la brique, pas un defconfig ────────────
-      #    v4.8 : la chaine wifi est SONDEE a chaque etape — le run
-      #    #9 n'a montre AUCUNE ligne CFG80211/MAC80211/MT76 dans
-      #    out/.config : pose ratee ou chute par olddefconfig, le
-      #    log suivant dira lequel, mesures en main.
-      - name: Configure (config brique importee + sondes chaine wifi)
+      # ── v4.9 E-A17 : Configure EN UNE SEULE PASSE ────────────────
+      #    TOUT est posé AVANT le SEUL olddefconfig (cause ② du
+      #    run #11 tuée par construction : auto.conf naît NEUF avec
+      #    le suffixe vermagic DEDANS). Pile MT76 posée AVEC sa
+      #    fondation wifi (cause ③ : la brique dit CFG80211 not set
+      #    alors qu'elle charge cfg80211.ko — la forge DOIT
+      #    l'activer pour peupler Module.symvers ; l'insmod restera
+      #    le SEUL juge des CRC). A-C1 : CFG80211 en MODULE (-m),
+      #    pas intégré — seul modpost sur les .ko grave les CRC.
+      #    Contrôle kernelrelease ABSORBÉ ici (extraction robuste
+      #    E-A15, comparaison à EXPECTED_RELEASE, stop net). Le « + »
+      #    est tué par E-A16 (env LOCALVERSION vide au job — parade
+      #    du script setlocalversion lui-même).
+      - name: Configure (import + pile MT76 + vermagic, une seule passe)
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           cd "$COMMON"
           mkdir -p out
           zcat "$GITHUB_WORKSPACE/config-e3q.txt.gz" > out/.config
-          echo "--- SONDE : chaine wifi dans la config BRIQUE BRUTE (import) ---"
+          echo "--- SONDE 1 : chaine wifi dans la config BRIQUE BRUTE (import) ---"
           zcat "$GITHUB_WORKSPACE/config-e3q.txt.gz" | grep -E '^(# )?CONFIG_(CFG80211|MAC80211|WLAN|WIRELESS|MT76)' || echo "AUCUNE ligne wifi dans la config brique importee"
           ./scripts/config --file out/.config -d LOCALVERSION_AUTO
-          # E-A4 : JAMAIS de modules compresses — sinon .ko.gz silencieux
+          # E-A4 : jamais de modules compresses — sinon .ko.gz silencieux
           # et collecte faussement vide (piege system_dlkm compresse)
           ./scripts/config --file out/.config -d MODULE_COMPRESS
           # E-A5 : BTF de module inutile pour insmod — enleve la
           # dependance fragile pahole/resolve_btfids
           ./scripts/config --file out/.config -d DEBUG_INFO_BTF
-          # pile mt76x2u absente du config brique — ajoutee ici
-          echo "--- SONDE : out/.config JUSTE APRES les scripts/config (AVANT olddefconfig) ---"
-          grep -E '^(# )?CONFIG_(CFG80211|MAC80211|WLAN_VENDOR_MEDIATEK|MT76)' out/.config || echo "AUCUNE ligne posee — scripts/config silencieux ou raté"
+          # Cause ③ du run #11 + A-C1 : fondation wifi en MODULES,
+          # pour que modpost grave leurs CRC dans Module.symvers
+          ./scripts/config --file out/.config -m CFG80211
+          ./scripts/config --file out/.config -m MAC80211
           ./scripts/config --file out/.config -e WLAN_VENDOR_MEDIATEK \
             -m MT76_CORE -m MT76_USB -m MT76x02_LIB -m MT76x02_USB \
             -m MT76x2_COMMON -m MT76x2U
-          echo "--- SONDE : out/.config APRES pose MT76 (AVANT olddefconfig) ---"
-          grep -E '^(# )?CONFIG_(WLAN_VENDOR_MEDIATEK|MT76)' out/.config || echo "AUCUNE ligne MT76 posee — scripts/config n'a pas ecrit"
+          # Cause ② du run #11 : suffixe vermagic posé ICI, avant le
+          # SEUL olddefconfig — auto.conf naîtra avec lui dedans
+          ./scripts/config --file out/.config --set-str LOCALVERSION \
+            "-android14-11-34343818-abS928BXXS6EZJ1"
+          echo "--- SONDE 2 : out/.config APRES pose complete (AVANT olddefconfig) ---"
+          grep -E '^(# )?CONFIG_(CFG80211|MAC80211|WLAN_VENDOR_MEDIATEK|MT76)' out/.config || echo "AUCUNE ligne posee — scripts/config silencieux, RELEVE MAJEUR"
+          grep 'CONFIG_LOCALVERSION' out/.config || echo "CONFIG_LOCALVERSION ABSENT apres pose — RELEVE MAJEUR"
+          echo "--- LE SEUL olddefconfig (auto.conf neuf attendu) ---"
           make LLVM=1 ARCH=arm64 O=out olddefconfig
+          echo "--- SONDE 3 : chaine wifi APRES le SEUL olddefconfig (out/.config) ---"
+          grep -E '^(# )?CONFIG_(CFG80211|MAC80211|WLAN_VENDOR_MEDIATEK|MT76)' out/.config || echo "AUCUNE ligne wifi APRES olddefconfig — chute par dependances, RELEVE MAJEUR"
+          echo "--- SONDE 4 : CONFIG_LOCALVERSION APRES olddefconfig (out/.config) ---"
+          grep 'CONFIG_LOCALVERSION' out/.config || echo "CONFIG_LOCALVERSION disparu — RELEVE MAJEUR"
+          echo "--- SONDE 5 : chaine wifi dans auto.conf (ce que le build UTILISE) ---"
+          grep -E '^(# )?CONFIG_(CFG80211|MAC80211|WLAN_VENDOR_MEDIATEK|MT76)' out/include/config/auto.conf 2>/dev/null || echo "auto.conf absent ou sans ligne wifi — RELEVE MAJEUR"
+          echo "--- SONDE 6 : CONFIG_LOCALVERSION dans auto.conf ---"
+          grep 'CONFIG_LOCALVERSION' out/include/config/auto.conf 2>/dev/null || echo "CONFIG_LOCALVERSION ABSENT de auto.conf — cause ② pas morte, RELEVE MAJEUR"
           echo "--- valeurs cles ---"
           grep -E "CONFIG_(MODVERSIONS=|MODULE_UNLOAD=|SMP=|PREEMPT=|CFG80211=|MAC80211=|MT76|MODULE_COMPRESS|DEBUG_INFO_BTF)" out/.config || true
-          echo "--- SONDE : chaine wifi APRES olddefconfig (out/.config) ---"
-          grep -E '^(# )?CONFIG_(CFG80211|MAC80211|WLAN|WIRELESS|MT76)' out/.config || echo "AUCUNE ligne wifi APRES olddefconfig — CHUTE CONFIRMEE par dependances"
-          echo "--- SONDE : chaine wifi dans auto.conf (ce que le build UTILISE) ---"
-          grep -E '^(# )?CONFIG_(CFG80211|MAC80211|WLAN|WIRELESS|MT76)' out/include/config/auto.conf 2>/dev/null || echo "auto.conf absent ou sans ligne wifi"
           if ! grep -q "^CONFIG_MODVERSIONS=y" out/.config; then
             echo "::error::CONFIG_MODVERSIONS disparu — la config importee est-elle la bonne ?"
             exit 1
           fi
-
-      # ── Vermagic exact — v4.8 : DETERMINISTE + extraction robuste
-      #    E-A15 + sondes. Mystere du run #9 a trancher par le log :
-      #    reponse "6.1.162+" lue dans le bruit, suffixe pose
-      #    n'apparaissant nulle part. Le log suivant affichera :
-      #    LOCALVERSION import / apres pose / dans auto.conf, les
-      #    fichiers localversion et .scmversion, kernelrelease
-      #    PRISTINE puis APRES forage — les deux par extraction
-      #    robuste (ligne commencant par un chiffre, bruit rejete).
-      - name: Force vermagic exact (deterministe + sondes)
-        run: |
-          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
-          cd "$COMMON"
-          echo "=== SONDES VERMAGIC — etat avant forage ==="
-          echo "--- CONFIG_LOCALVERSION import ---"
-          grep 'CONFIG_LOCALVERSION' out/.config || echo "CONFIG_LOCALVERSION absent du .config importe"
-          echo "--- kernelrelease PRISTINE (extraction robuste) ---"
-          RP=$(make LLVM=1 ARCH=arm64 O=out kernelrelease 2>/dev/null | grep -m1 '^[0-9]')
-          echo "kernelrelease pristine = [$RP]"
-          if [ -z "$RP" ]; then
-            echo "::warning::kernelrelease pristine illisible — reponse muette ou erreur, voir ci-dessus."
-          fi
-          echo "--- fichiers localversion / scmversion de l'arbre ---"
-          LVFILES=$(find . -maxdepth 3 -type f | grep -E 'localversion|scmversion' || true)
-          if [ -n "$LVFILES" ]; then
-            for F in $LVFILES; do
-              echo "== $F =="
-              cat "$F"
-            done
-          else
-            echo "aucun fichier localversion/scmversion dans l'arbre source"
-          fi
-          echo "=== forage deterministe ==="
-          V=$(grep -m1 '^VERSION' Makefile | cut -d'=' -f2 | tr -d ' \t')
-          P=$(grep -m1 '^PATCHLEVEL' Makefile | cut -d'=' -f2 | tr -d ' \t')
-          S=$(grep -m1 '^SUBLEVEL' Makefile | cut -d'=' -f2 | tr -d ' \t')
-          EXT=$(grep -m1 '^EXTRAVERSION' Makefile | cut -d'=' -f2 | tr -d ' \t')
-          CORE="$V.$P.$S"
-          echo "noyau Makefile = [$CORE] — EXTRAVERSION = [$EXT]"
-          if [ -n "$EXT" ]; then
-            echo "::warning::EXTRAVERSION NON VIDE — le suffixe force sera AJOUTE a ce qui existe deja ; si kernelrelease devait doubler, le recontrole ci-dessous l'arretera net."
-          fi
-          TAIL="${EXPECTED_RELEASE#"$CORE"}"
-          echo "suffixe complet a poser = [$TAIL]"
-          if [ -z "$TAIL" ]; then
-            echo "::error::EXPECTED_RELEASE ne commence pas par $CORE — chaine et Makefile desynchronises."
-            exit 1
-          fi
-          ./scripts/config --file out/.config --set-str LOCALVERSION "$TAIL"
-          echo "--- SONDE : CONFIG_LOCALVERSION JUSTE APRES pose ---"
-          grep 'CONFIG_LOCALVERSION' out/.config || echo "CONFIG_LOCALVERSION TOUJOURS ABSENT apres pose — scripts/config n'a pas ecrit, releve majeur"
-          make LLVM=1 ARCH=arm64 O=out olddefconfig
-          echo "--- SONDE : CONFIG_LOCALVERSION APRES olddefconfig ---"
-          grep 'CONFIG_LOCALVERSION' out/.config || echo "CONFIG_LOCALVERSION dispara apres olddefconfig — releve majeur"
-          echo "--- SONDE : CONFIG_LOCALVERSION dans auto.conf ---"
-          grep 'CONFIG_LOCALVERSION' out/include/config/auto.conf 2>/dev/null || echo "absent de auto.conf"
+          echo "--- SONDE 7 : kernelrelease (extraction robuste, controle absorbe) ---"
           REL=$(make LLVM=1 ARCH=arm64 O=out kernelrelease 2>/dev/null | grep -m1 '^[0-9]')
-          echo "kernelrelease apres forage = [$REL]"
+          echo "kernelrelease = [$REL] — attendu [$EXPECTED_RELEASE]"
           if [ -z "$REL" ]; then
-            echo "::error::kernelrelease illisible apres forage — reponse muette ou erreur, relire les sondes ci-dessus."
+            echo "::error::kernelrelease illisible — reponse muette ou erreur, relire les sondes ci-dessus."
             exit 1
           fi
           if [ "$REL" != "$EXPECTED_RELEASE" ]; then
-            echo "::error::impossible d'obtenir $EXPECTED_RELEASE (obtenu : $REL) — relire TOUTES les sondes ci-dessus : la cause y est visible."
+            echo "::error::vermagic non conforme : attendu $EXPECTED_RELEASE, obtenu $REL — relire les sondes ci-dessus, la cause y est visible."
             exit 1
           fi
           echo "VERMAGIC_RELEASE=$EXPECTED_RELEASE" >> "$GITHUB_ENV"
+          echo "vermagic conforme — chaine uname de la brique obtenue."
 
       - name: modules_prepare
         run: |
@@ -478,17 +440,42 @@ jobs:
       # ── Stack wireless d'abord : leurs exports peuplent
       #    Module.symvers, donc les CRC genksyms des symboles
       #    importes par mt76 (ieee80211_alloc_hw_nm, etc.) ─────────
+      #    Doctrine : JAMAIS dans l'artefact, uniquement symvers.
+      #    E-A18 [rev 2] : GARDE — si Module.symvers est vide ou
+      #    sans ieee80211_alloc_hw_nm à CRC NON NUL, mt76
+      #    travaillerait des heures pour rien : STOP NET, message
+      #    explicite, itération d'une marche [S2]. Ce symbole est
+      #    celui qui a tué le run 1 et la PORTE 1.
       - name: Build wireless stack (CRC)
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           cd "$COMMON"
           make LLVM=1 ARCH=arm64 O=out -j$(nproc) net/wireless/ net/mac80211/
+          df -h
+          echo "--- SONDE E-A18 : Module.symvers apres la stack ---"
+          if [ ! -s out/Module.symvers ]; then
+            echo "::error::E-A18 : out/Module.symvers VIDE apres le build de la stack — mt76 n'aura AUCUN CRC. Contingence gravée v4.10 : build vmlinux complet sur la meme recette, symvers complet, pile mt76 par-dessus. Jamais lancer mt76 sur du vide [S2]."
+            exit 1
+          fi
+          LINE=$(grep -w ieee80211_alloc_hw_nm out/Module.symvers || true)
+          if [ -z "$LINE" ]; then
+            echo "::error::E-A18 : ieee80211_alloc_hw_nm ABSENT de Module.symvers — le symbole qui a tue le run 1. mac80211 est-il bien =m dans le .config ? Relire la SONDE 3. Contingence v4.10 si besoin."
+            exit 1
+          fi
+          echo "ligne symbole : $LINE"
+          CRC=$(printf '%s' "$LINE" | awk '{print $1}')
+          if [ -z "$CRC" ] || [ "$CRC" = "0x00000000" ]; then
+            echo "::error::E-A18 : CRC de ieee80211_alloc_hw_nm NUL ($CRC) — modpost n'a pas calcule. Contingence v4.10."
+            exit 1
+          fi
+          echo "E-A18 : symbole present, CRC non nul ($CRC) — fondation saine, mt76 peut suivre."
 
       - name: Build mt76 (pile mt76x2u)
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
           cd "$COMMON"
           make LLVM=1 ARCH=arm64 O=out -j$(nproc) drivers/net/wireless/mediatek/mt76/
+          df -h
 
       - name: Show module_layout CRC
         if: always()
@@ -517,8 +504,8 @@ jobs:
           echo "--- collecte ---"
           ls -la ko/
 
-      # E-A8 [v4.5] : test de prefixe par expansion, pas de case
-      #    a etoile (immunise contre le mangeur de caracteres).
+      # E-A8 : test de prefixe par expansion, pas de case a etoile
+      #    (immunise contre le mangeur de caracteres).
       - name: Vermagic final check
         run: |
           VM=$(modinfo ko/mt76x2u.ko | awk '/^vermagic:/{print $2}')
